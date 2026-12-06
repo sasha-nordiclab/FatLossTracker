@@ -603,8 +603,8 @@ async function openCycleDialog(cycle) {
         <div class="field"><label for="c_sbf">Starting body fat %</label><input id="c_sbf" inputmode="decimal" value="${c.start_bf ?? ""}" placeholder="${isNew && sug.auto_bf ? "auto: " + n(sug.auto_bf, 1) : "optional"}"></div>
         <div class="field"><label for="c_prot">Protein, g per kg LBM</label><input id="c_prot" inputmode="decimal" value="${String(c.protein_per_lbm)}">
           <div class="hint">the book, in a deficit at your age: ${n(sug.protein_range[0], 1)}–${n(sug.protein_range[1], 1)}</div></div>
-        <div class="field"><label for="c_coef">kcal/day per 1 kg/week</label><input id="c_coef" inputmode="decimal" value="${c.coef ?? 834}">
-          <div class="hint">per the book: 740 / 834 / 930 / 1024 when fat makes up 60 / 70 / 80 / 90% of the weight lost</div></div>
+        <div class="field"><label for="c_coef">Energy cost of 1 kg lost per week, kcal/day</label><input id="c_coef" inputmode="decimal" value="${c.coef ?? 834}">
+          <div class="hint">The daily deficit it takes to lose 1 kg a week. If unsure, keep the suggested value. The book: 740 / 834 / 930 / 1024 when fat is 60 / 70 / 80 / 90% of the weight you lose (the rest is lean mass).</div></div>
       </div>
       <label class="small"><input type="checkbox" id="c_manual" ${c.start_mode === "manual" ? "checked" : ""}> always use the entered starting weight and BF %, even if last week's data is available</label>
       <div class="preview" id="c_preview"></div>
@@ -757,7 +757,7 @@ async function renderCalc() {
         <div class="field"><label for="k_activity">Activity</label><select id="k_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
         ${f("rate_pct", "Rate, % per week", "0.7", "0.4–0.8%, 1% max")}
         ${f("maintenance", "Maintenance calories, if known", P ? P.maintenance : "", "empty — Müller × activity is used")}
-        ${f("coef", "kcal/day per kg/week", P ? P.coef : "", "empty — from the book's table for your BF %")}
+        ${f("coef", "Energy cost of 1 kg/week, kcal/day", P ? P.coef : "", "daily deficit needed to lose 1 kg a week; empty — the book's value for your BF %")}
         ${f("protein_per_lbm", "Protein, g per kg LBM", "", "empty — lower end of the book's range")}
         ${f("carb_share", "Carb share of the remainder, %", Math.round((p.carb_share || 0.6) * 100), "what remains after protein is split between C and F")}
         ${f("goal_bf", "Goal BF %", "", "or set a goal weight in Settings")}
@@ -778,7 +778,7 @@ async function renderCalc() {
         <dt>BMR</dt><dd>Müller: <b>${n(R.muller_bmr)}</b> · Harris–Benedict: <b>${n(R.hb_bmr)}</b></dd>
         <dt>Maintenance (BMR × activity)</dt><dd>Müller: <b>${n(R.muller)}</b> · Harris–Benedict: <b>${n(R.hb)}</b> kcal</dd>
         <dt>Body composition</dt><dd>${R.lbm ? `LBM ${n(R.lbm, 1)} kg · fat ${n(R.fm, 1)} kg · body fat level: ${cat}` : "no BF %"}</dd>
-        <dt>Deficit coefficient</dt><dd><b>${n(R.coef)}</b> kcal/day per kg/week${R.book_coef ? ` (the book's value for you: ${n(R.book_coef)}, fat/LBM split of the loss ${n(R.book_fat_fraction * 100)}/${n(100 - R.book_fat_fraction * 100)})` : ""}</dd>
+        <dt>Energy cost of 1 kg/week</dt><dd><b>${n(R.coef)}</b> kcal/day per kg/week${R.book_coef ? ` (the book's value for you: ${n(R.book_coef)}, fat/LBM split of the loss ${n(R.book_fat_fraction * 100)}/${n(100 - R.book_fat_fraction * 100)})` : ""}</dd>
         <dt>Rate</dt><dd><b>−${n(R.kg_week, 2)} kg/week</b> ≈ ${n(R.fat_loss_week, 2)} kg fat + ${n(R.lbm_loss_week, 2)} kg LBM</dd>
         <dt>Deficit</dt><dd><b>${n(R.deficit)} kcal/day</b> from maintenance ${n(R.maintenance)}</dd>
         <dt>Deficit target</dt><dd><b>${mac(R.macros_cut)}</b><br><span class="muted">±5% band: ${n(R.band[0])}–${n(R.band[1])}</span></dd>

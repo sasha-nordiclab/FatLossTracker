@@ -32,7 +32,7 @@ CYCLE_KEYS = ("start", "weeks", "rate_pct", "maintenance", "coef", "protein_per_
               "start_weight", "start_bf", "start_mode", "note")
 
 
-CYCLE_LABELS = {"rate_pct": "Rate", "maintenance": "Maintenance calories", "coef": "kcal per kg/week",
+CYCLE_LABELS = {"rate_pct": "Rate", "maintenance": "Maintenance calories", "coef": "Energy cost of 1 kg per week",
                 "protein_per_lbm": "Protein per kg LBM", "start_weight": "Starting weight", "start_bf": "Starting body fat %",
                 "birth_year": "Birth year", "height": "Height", "activity": "Activity",
                 "goal_weight": "Goal weight", "carb_share": "Carb share"}
