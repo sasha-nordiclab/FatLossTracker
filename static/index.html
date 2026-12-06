@@ -441,8 +441,8 @@ function renderWelcome(body) {
     </ol>
     ${need ? `<div class="form" style="margin-top:14px">
       <div class="field"><label for="w_sex">Sex</label><select id="w_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>male</option><option value="f" ${p.sex === "f" ? "selected" : ""}>female</option></select></div>
-      <div class="field"><label for="w_birth_year">Birth year</label><input id="w_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}" placeholder="e.g. 1990"></div>
-      <div class="field"><label for="w_height">Height, cm</label><input id="w_height" inputmode="decimal" value="${p.height ?? ""}"></div>
+      <div class="field"><label for="w_birth_year">Birth year</label><input id="w_birth_year" inputmode="numeric" value="${esc(p.birth_year)}" placeholder="e.g. 1990"></div>
+      <div class="field"><label for="w_height">Height, cm</label><input id="w_height" inputmode="decimal" value="${esc(p.height)}"></div>
       <div class="field" style="grid-column:1/-1"><label for="w_activity">Activity${q("activity")}</label><select id="w_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
     </div>` : ""}
     <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="w_go">${need ? "Save and create the first cycle" : "Create the first cycle"}</button><span class="err" id="w_err"></span></div>
@@ -523,7 +523,7 @@ async function onCellChange(e) {
   const inp = e.target, f = inp.dataset.f, date = inp.dataset.date;
   let v;
   if (f === "note") v = inp.value.trim();
-  else { v = parseNum(inp.value); if (Number.isNaN(v)) { toast("Enter a number"); inp.value = ""; v = null; } }
+  else { v = parseNum(inp.value); if (Number.isNaN(v)) { toast("Not a number — the previous value is kept"); const d0 = S.A.days.find(x => x.date === date); inp.value = fmtInput(d0[f], Number(inp.dataset.d)); return; } }
   try {
     S.A = await api("/api/day", { cycle: S.id, date, values: { [f]: v } });
     refreshCycle();
@@ -748,14 +748,22 @@ async function openCycleDialog(cycle) {
     preview();
   };
   const val = id => parseNum($(id).value);
+  // Same precedence as cycle_params on the server: a typed value wins only when the "always use"
+  // box is ticked; otherwise last week's average is used whenever it exists.
+  const autoW = isNew ? sug.auto_weight : (P && P.start_weight_source === "auto" ? P.start_weight : null);
+  const autoBf = isNew ? sug.auto_bf : (P && P.start_bf_source === "auto" ? P.start_bf : null);
+  const pick = (sel, auto, fallback) => { const typed = val(sel); return ($("#c_manual").checked && typed) ? typed : (auto || typed || fallback); };
+  const startW = () => pick("#c_sw", autoW, isNew ? sug.last_weight : (P && P.start_weight));
+  const startBf = () => pick("#c_sbf", autoBf, isNew ? sug.last_bf : (P && P.start_bf));
   function preview() {
-    const w = val("#c_sw") || (isNew ? (sug.auto_weight || sug.last_weight) : (P && P.start_weight)), bf = val("#c_sbf") || (isNew ? (sug.auto_bf || sug.last_bf) : (P && P.start_bf));
+    const w = startW(), bf = startBf();
     const rate = val("#c_rate") || 0, coef = val("#c_coef") || 840, M = val("#c_maint") || 0, k = val("#c_prot") || 2.4;
     if (!w) { $("#c_preview").textContent = "Enter a starting weight to see the calculation."; return; }
     const kg = w * rate / 100, def = kg * coef, cuts = weeks.filter(x => x === "cut").length;
     const prot = bf ? k * w * (1 - bf / 100) : 2 * w;
-    let warn = "";
-    if (rate > 1) warn = " A rate above 1% is excessive according to the book."; else if (rate > 0 && rate < 0.4) warn = " A rate below 0.4% may not take you out of the “maintenance range”.";
+    const typedW = val("#c_sw");
+    let warn = typedW && typedW !== w ? ` The entered starting weight (${n(typedW, 2)} kg) is not used: last week's average takes priority. Tick the box below to use your own value.` : "";
+    if (rate > 1) warn += " A rate above 1% is excessive according to the book."; else if (rate > 0 && rate < 0.4) warn += " A rate below 0.4% may not take you out of the “maintenance range”.";
     $("#c_preview").innerHTML = `Weight ${n(w, 2)} kg → <b>−${n(kg, 2)} kg/week</b> in deficit weeks, deficit <b>${n(def)} kcal</b>, target <b>${n(M - def)} kcal/day</b> (maintenance weeks: ${n(M)}). Protein <b>${n(prot)} g</b>. Cycle plan: <b>−${n(kg * cuts, 2)} kg</b>.${warn}`;
   }
   // maintenance options: the previous cycle's actual value + formulas for the entered weight
@@ -765,8 +773,7 @@ async function openCycleDialog(cycle) {
     $$("#c_mopts [data-m]").forEach(a => a.onclick = e => { e.preventDefault(); $("#c_maint").value = a.dataset.m; dirtyM = true; preview(); });
   };
   const refreshOptions = () => { clearTimeout(optTimer); optTimer = setTimeout(async () => {
-    const w = val("#c_sw") || (isNew ? (sug.auto_weight || sug.last_weight) : (P && P.start_weight));
-    const bf = val("#c_sbf") || (isNew ? (sug.auto_bf || sug.last_bf) : (P && P.start_bf));
+    const w = startW(), bf = startBf();
     if (!w) return;
     const pr = S.state.profile, year = +S.state.today.slice(0, 4);
     try {
@@ -784,6 +791,7 @@ async function openCycleDialog(cycle) {
   $("#c_coef").addEventListener("input", () => { dirtyC = true; });
   $("#c_sw").addEventListener("input", refreshOptions);
   $("#c_sbf").addEventListener("input", refreshOptions);
+  $("#c_manual").addEventListener("change", refreshOptions);
   drawOptions(sug.maintenance_options);
   refreshOptions();
   drawWeeks();
@@ -875,7 +883,7 @@ async function renderCalc() {
   const el = $("#view-calc"), p = S.state.profile, P = S.A ? S.A.params : null;
   const lastW = S.A ? ([...S.A.weeks].reverse().find(w => w.avg_weight !== null) || {}).avg_weight || P.start_weight : null;
   const year = +S.state.today.slice(0, 4);
-  const f = (id, label, value, hint = "", hk = "") => `<div class="field"><label for="k_${id}">${label}${hk ? q(hk) : ""}</label><input id="k_${id}" inputmode="decimal" value="${value ?? ""}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  const f = (id, label, value, hint = "", hk = "") => `<div class="field"><label for="k_${id}">${label}${hk ? q(hk) : ""}</label><input id="k_${id}" inputmode="decimal" value="${esc(value)}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   el.innerHTML = `<div class="two">
     <div class="card"><h2 style="margin-bottom:10px">Starting calculations (chapters 6 and 8)</h2>
       <div class="form">
@@ -931,10 +939,10 @@ function renderSettings() {
     <div class="card"><h2 style="margin-bottom:10px">Profile</h2>
       <div class="form">
         <div class="field"><label for="p_sex">Sex</label><select id="p_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>male</option><option value="f" ${p.sex === "f" ? "selected" : ""}>female</option></select></div>
-        <div class="field"><label for="p_birth_year">Birth year</label><input id="p_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}"><div class="hint">for the BMR formulas and the protein target</div></div>
-        <div class="field"><label for="p_height">Height, cm</label><input id="p_height" inputmode="decimal" value="${p.height ?? ""}"></div>
+        <div class="field"><label for="p_birth_year">Birth year</label><input id="p_birth_year" inputmode="numeric" value="${esc(p.birth_year)}"><div class="hint">for the BMR formulas and the protein target</div></div>
+        <div class="field"><label for="p_height">Height, cm</label><input id="p_height" inputmode="decimal" value="${esc(p.height)}"></div>
         <div class="field"><label for="p_activity">Activity${q("activity")}</label><select id="p_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
-        <div class="field"><label for="p_goal_weight">Goal weight, kg${q("goal")}</label><input id="p_goal_weight" inputmode="decimal" value="${p.goal_weight ?? ""}"><div class="hint">for the goal date forecast</div></div>
+        <div class="field"><label for="p_goal_weight">Goal weight, kg${q("goal")}</label><input id="p_goal_weight" inputmode="decimal" value="${esc(p.goal_weight)}"><div class="hint">for the goal date forecast</div></div>
         <div class="field"><label for="p_carb_share">Carb share of the remainder, %${q("carb_share")}</label><input id="p_carb_share" inputmode="decimal" value="${Math.round((p.carb_share || 0.6) * 100)}"></div>
       </div>
       <div style="margin-top:12px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="p_save">Save</button><span class="err" id="p_err"></span></div>

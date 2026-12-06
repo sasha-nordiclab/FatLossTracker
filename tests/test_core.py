@@ -169,6 +169,32 @@ class CycleLogic(unittest.TestCase):
         self.assertAlmostEqual(c["goal"]["weeks"], 20.8, delta=0.1)
         self.assertAlmostEqual(c["refeed_low"], 2019, delta=2)
 
+    def test_week_after_a_gap_is_not_judged(self):
+        # steady 0.5 kg/week, but week 3 has no weigh-ins: week 4 must not be compared with week 2
+        log = make_log(self.start - timedelta(days=7), 35, 75.25, 0.5, kcal=2180)
+        for i in range(14, 21):
+            del log[(self.start + timedelta(days=i)).isoformat()]["weight"]
+        a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=28))
+        w3, w4 = a["weeks"][2], a["weeks"][3]
+        self.assertIsNone(w3["avg_weight"])
+        self.assertIsNone(w4["delta"])
+        self.assertFalse(w4["baseline"])
+        self.assertEqual(w4["verdict"]["level"], "nodata")
+        self.assertAlmostEqual(a["weeks"][1]["delta"], -0.5, delta=0.02)
+
+    def test_plateau_needs_two_adherent_weeks(self):
+        # flat weight; target is 2600 − 0.525 × 840 ≈ 2159 kcal, the +5% limit ≈ 2267
+        def run(first_week_kcal):
+            log = make_log(self.start - timedelta(days=7), 35, 75.0, 0.0, kcal=2150)
+            for i in range(7):
+                log[(self.start + timedelta(days=i)).isoformat()]["kcal"] = first_week_kcal
+            a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=28))
+            return [w["verdict"]["level"] for w in a["weeks"]]
+        # week 1 overeaten: it is an adherence problem, so week 2 is only the first slow adherent week
+        self.assertEqual(run(2600), ["warn", "hold", "plateau", "plateau"])
+        # both weeks on target: plateau at the second check-in
+        self.assertEqual(run(2150), ["hold", "plateau", "plateau", "plateau"])
+
 
 if __name__ == "__main__":
     unittest.main()

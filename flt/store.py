@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import shutil
@@ -31,6 +32,11 @@ DEFAULT_PROFILE = {"sex": "m", "birth_year": None, "height": None, "activity": 1
 _lock = threading.RLock()
 
 
+class DataError(ValueError):
+    """A data file exists but cannot be read safely. Raised instead of returning partial or
+    empty data, so that the next save cannot overwrite the user's file."""
+
+
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -53,24 +59,39 @@ def load_log() -> dict:
     with _lock:
         if not LOG_FILE.exists():
             return {}
+        # A spreadsheet app may re-save the file with a byte-order mark or, in locales with a
+        # decimal comma, with ";" between columns. Both are read; anything else is refused.
+        try:
+            text = LOG_FILE.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            raise DataError(f"{LOG_FILE.name} is not UTF-8 text. It was not changed. Re-save it as "
+                            f"“CSV UTF-8” or restore a copy from the backups folder.")
+        if not text.strip():
+            return {}
+        header = text.lstrip().splitlines()[0]
+        delimiter = ";" if header.count(";") > header.count(",") else ","
+        reader = csv.DictReader(io.StringIO(text.lstrip(), newline=""), delimiter=delimiter)
+        if "date" not in [(f or "").strip().lower() for f in reader.fieldnames or []]:
+            raise DataError(f"{LOG_FILE.name} has no “date” column, so it cannot be read. It was not "
+                            f"changed. Restore a copy from the backups folder.")
         log = {}
-        with LOG_FILE.open(encoding="utf-8", newline="") as fh:
-            for row in csv.DictReader(fh):
-                d = (row.get("date") or "").strip()
-                if not d:
-                    continue
-                rec = {}
-                for f in NUMERIC:
-                    v = (row.get(f) or "").strip().replace(",", ".")
-                    if v:
-                        try:
-                            rec[f] = float(v)
-                        except ValueError:
-                            pass
-                if (row.get("note") or "").strip():
-                    rec["note"] = row["note"].strip()
-                if rec:
-                    log[d] = rec
+        for raw in reader:
+            row = {k.strip().lower(): v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
+            d = (row.get("date") or "").strip()
+            if not d:
+                continue
+            rec = {}
+            for f in NUMERIC:
+                v = (row.get(f) or "").strip().replace(",", ".")
+                if v:
+                    try:
+                        rec[f] = float(v)
+                    except ValueError:
+                        pass
+            if (row.get("note") or "").strip():
+                rec["note"] = row["note"].strip()
+            if rec:
+                log[d] = rec
         return log
 
 
@@ -124,10 +145,14 @@ def load_settings() -> dict:
     with _lock:
         s = {"profile": dict(DEFAULT_PROFILE), "cycles": []}
         if SETTINGS_FILE.exists():
-            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            s["profile"].update(raw.get("profile") or {})
-            s["cycles"] = raw.get("cycles") or []
-        s["cycles"].sort(key=lambda c: c["start"])
+            try:
+                raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8-sig"))
+                s["profile"].update(raw.get("profile") or {})
+                s["cycles"] = list(raw.get("cycles") or [])
+                s["cycles"].sort(key=lambda c: c["start"])
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
+                raise DataError(f"{SETTINGS_FILE.name} is damaged and cannot be read "
+                                f"({e.__class__.__name__}). It was not changed. Fix it or restore a backup.")
         return s
 
 

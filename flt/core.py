@@ -216,11 +216,11 @@ def cycle_params(cycle: dict, log: dict, profile: dict) -> dict:
             manual_bf = _mean(first_bf) if first_bf else None
 
     if force_manual and manual_bf:
-        bf = manual_bf
+        bf, bf_src = manual_bf, "manual"
     elif prev["n_bf"] >= 3:
-        bf = prev["avg_bf"]
+        bf, bf_src = prev["avg_bf"], "auto"
     else:
-        bf = manual_bf
+        bf, bf_src = manual_bf, ("manual" if manual_bf else "none")
 
     rate = float(cycle.get("rate_pct") or 0)
     coef = float(cycle.get("coef") or 840)
@@ -234,6 +234,7 @@ def cycle_params(cycle: dict, log: dict, profile: dict) -> dict:
 
     return {
         "start_weight": _r(w, 2), "start_weight_source": src, "start_bf": _r(bf, 1),
+        "start_bf_source": bf_src,
         "lbm": _r(lbm, 1), "rate_pct": rate, "kg_week": _r(kg_week, 3), "coef": coef,
         "maintenance": round(maintenance), "deficit": _r(deficit, 0),
         "target_cut": _r(target_cut, 0), "protein": _r(protein, 0), "protein_per_lbm": per_lbm,
@@ -323,6 +324,12 @@ def _week_achievements(w: dict, params: dict, closed: bool) -> list[dict]:
     return out
 
 
+def _adherent(w: dict) -> bool:
+    """Calories were logged on at least 5 days and averaged no more than the target + 5%."""
+    tk = w["target_kcal"]
+    return w["avg_kcal"] is not None and tk is not None and w["avg_kcal"] <= tk * (1 + BAND) and w["n_kcal"] >= 5
+
+
 def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict:
     """Decision at the end of a week — the check-in logic from ch. 10."""
     w = weeks[k]
@@ -330,8 +337,10 @@ def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict
         return {"level": "pending", "text": "Week in progress — the verdict comes once it is closed."}
     if w.get("baseline"):
         return {"level": "nodata", "text": "Baseline week: there are no weigh-ins from the week before the cycle, so there is nothing to compare with yet. Verdicts start next week."}
-    if w["delta"] is None or w["avg_weight"] is None:
+    if w["avg_weight"] is None:
         return {"level": "nodata", "text": "Too few weigh-ins for a verdict (need ≥ 3 per week, ideally every day)."}
+    if w["delta"] is None:
+        return {"level": "nodata", "text": "The previous week has fewer than 3 weigh-ins, so this week's average has nothing to be compared with. Verdicts resume next week."}
     coef = params["coef"]
     prev_avg = w["avg_weight"] - w["delta"]
     pct = w["delta"] / prev_avg * 100
@@ -349,7 +358,7 @@ def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict
     goal = w["goal"]
     ratio = (-w["delta"] / goal) if goal else 0
     tk = w["target_kcal"]
-    adherent = w["avg_kcal"] is not None and tk is not None and w["avg_kcal"] <= tk * (1 + BAND) and w["n_kcal"] >= 5
+    adherent = _adherent(w)
     first_cut_week = k == 0 or weeks[k - 1]["mode"] != "cut"
     prev = weeks[k - 1] if k > 0 else None
 
@@ -367,8 +376,9 @@ def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict
         if w["avg_kcal"] is None or tk is None:
             return {"level": "warn", "text": "Pace is below 50% of the target and calories are not logged — fix the logging first."}
         return {"level": "warn", "text": f"Pace is below 50% of the target, but the average is {w['avg_kcal']:.0f} kcal vs a target of {tk:.0f} ({(w['avg_kcal'] / tk - 1) * 100:+.0f}%). This is not a plateau, it is adherence: get back into the calorie range first."}
+    # a plateau is two slow check-ins in a row, both with calories on target (ch. 10)
     prev_slow = (prev is not None and prev["mode"] == "cut" and prev["delta"] is not None
-                 and prev["goal"] and -prev["delta"] < 0.5 * prev["goal"])
+                 and prev["goal"] and -prev["delta"] < 0.5 * prev["goal"] and _adherent(prev))
     if prev_slow and params["protein"]:
         new5 = plateau_adjust(tk, params["protein"], 5)
         new10 = plateau_adjust(tk, params["protein"], 10)
@@ -387,7 +397,10 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
 
     # --- weeks ---
     weeks = []
+    # A week is compared only with the week right before it. If that week has too few weigh-ins,
+    # there is no delta: a change over two weeks must not be judged against a one-week goal.
     prev_avg = params["start_weight"] if params["start_weight_source"] in ("auto", "manual") else None
+    has_reference = prev_avg is not None
     for k in range(4):
         ws = start + timedelta(days=7 * k)
         st = window_stats(log, ws)
@@ -403,10 +416,10 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
                                          "avg_protein", "avg_fat", "avg_carbs", "avg_garmin", "avg_steps")},
         }
         w["delta_pct"] = delta / prev_avg * 100 if delta is not None else None
-        w["baseline"] = avg is not None and prev_avg is None  # nothing to compare with: baseline week
+        w["baseline"] = avg is not None and not has_reference  # no earlier average at all: baseline week
         weeks.append(w)
-        if avg is not None:
-            prev_avg = avg
+        has_reference = has_reference or avg is not None
+        prev_avg = avg
     for k, w in enumerate(weeks):
         closed = date.fromisoformat(w["end"]) < today
         w["closed"] = closed

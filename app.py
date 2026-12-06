@@ -82,6 +82,34 @@ def clean_cycle(raw: dict) -> dict:
     }
 
 
+PROFILE_RANGES = (("birth_year", 1920, None), ("height", 120, 230), ("activity", 1.0, 2.5),
+                  ("goal_weight", 30, 250), ("carb_share", 0.1, 0.9))
+
+
+def apply_profile(p: dict, raw, today: date) -> dict:
+    """Copies the valid profile fields from raw into p; a value out of range is an error."""
+    if not isinstance(raw, dict):
+        raise ApiError("Profile must be an object")
+    if raw.get("sex") in ("m", "f"):
+        p["sex"] = raw["sex"]
+    for key, lo, hi in PROFILE_RANGES:
+        if key not in raw:
+            continue
+        v = raw[key]
+        if v in (None, ""):
+            p[key] = None
+            continue
+        hi = today.year - 10 if hi is None else hi
+        try:
+            x = float(str(v).replace(",", "."))
+        except ValueError:
+            raise ApiError(f"Not a number: {CYCLE_LABELS.get(key, key)}")
+        if not lo <= x <= hi:
+            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} is outside the range {lo:g}–{hi:g}")
+        p[key] = int(x) if key == "birth_year" else x
+    return p
+
+
 def cycle_brief(c: dict, today: date) -> dict:
     s = date.fromisoformat(c["start"])
     e = s + timedelta(days=core.CYCLE_DAYS - 1)
@@ -182,22 +210,26 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, 404)
         except ApiError as e:
             return self._json({"error": str(e)}, 400)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:  # e.g. a damaged data file
+            return self._json({"error": str(e) or e.__class__.__name__}, 500)
 
     def do_POST(self):
         if not self._local_only():
             return self._json({"error": "forbidden"}, 403)
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 8_000_000:
+            if not 0 <= n <= 8_000_000:
                 raise ApiError("Request is too large")
             body = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(body, dict):
+                raise ApiError("The request body must be a JSON object")
             settings, log, today = store.load_settings(), store.load_log(), self._today()
             path = urlparse(self.path).path
 
             if path == "/api/day":
+                c = find_cycle(settings, body["cycle"])  # before anything is written
                 store.set_day(log, body["date"], body.get("values") or {})
                 store.save_log(log)
-                c = find_cycle(settings, body["cycle"])
                 return self._json(core.analyze_cycle(c, log, settings["profile"], today))
 
             if path == "/api/cycle":
@@ -221,21 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
 
             if path == "/api/profile":
-                p = settings["profile"]
-                raw = body.get("profile") or {}
-                if raw.get("sex") in ("m", "f"):
-                    p["sex"] = raw["sex"]
-                for key, lo, hi in (("birth_year", 1920, today.year - 10), ("height", 120, 230),
-                                    ("activity", 1.0, 2.5), ("goal_weight", 30, 250), ("carb_share", 0.1, 0.9)):
-                    if key in raw:
-                        v = raw[key]
-                        if v in (None, ""):
-                            p[key] = None
-                            continue
-                        x = float(str(v).replace(",", "."))
-                        if not lo <= x <= hi:
-                            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} is outside the range {lo:g}–{hi:g}")
-                        p[key] = int(x) if key == "birth_year" else x
+                p = apply_profile(settings["profile"], body.get("profile") or {}, today)
                 store.save_settings(settings)
                 return self._json({"profile": p})
 
@@ -259,11 +277,12 @@ class Handler(BaseHTTPRequestHandler):
                     if raw.get("imported"):
                         c["imported"] = True
                     cycles.append(c)
-                store.restore_backup(body.get("profile") or {}, cycles, new_log)
+                profile = apply_profile(dict(store.DEFAULT_PROFILE), body.get("profile") or {}, today)
+                store.restore_backup(profile, cycles, new_log)
                 return self._json({"ok": True, "days": len(new_log), "cycles": len(cycles)})
 
             return self._json({"error": "not found"}, 404)
-        except (ApiError, ValueError, KeyError, TypeError) as e:
+        except (ApiError, ValueError, KeyError, TypeError, AttributeError) as e:
             return self._json({"error": str(e) or e.__class__.__name__}, 400)
 
 
