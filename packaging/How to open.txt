@@ -1,0 +1,24 @@
+Fat Loss Tracker — how to install and open
+
+1. Drag "Fat Loss Tracker" into the Applications folder.
+2. Double-click the app to open it.
+
+The app is not signed with a paid Apple certificate, so the first time you open it
+macOS may warn that the developer cannot be verified. This is a one-time step:
+
+  • click "Done" in the warning;
+  • open System Settings → Privacy & Security;
+  • scroll down to "Security", click "Open Anyway" next to "Fat Loss Tracker"
+    and confirm.
+
+On macOS 14 and earlier it is enough to right-click the app, choose "Open",
+then "Open" again.
+
+The same thing as a single Terminal command:
+
+  xattr -dr com.apple.quarantine "/Applications/Fat Loss Tracker.app"
+
+Your records are stored only on your Mac:
+~/Library/Application Support/Fat Loss Tracker
+(Settings → "Show data folder"). "Save backup" in the same place lets you move
+them to another computer. Deleting the app does not touch your records.

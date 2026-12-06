@@ -1,138 +1,138 @@
 # Fat Loss Tracker
 
-Трекер веса и калорий для macOS по методике книги Layne Norton и Peter Baker «Fat Loss Forever».
-Работа идёт **4-недельными циклами**: каждый день — вес и калории, каждую неделю — среднее,
-ачивки и вердикт «что делать дальше», в конце цикла — итог месяца и прогноз.
+A weight and calorie tracker for macOS based on the method from Layne Norton and Peter Baker's
+book "Fat Loss Forever". It works in **4-week cycles**: weight and calories every day, a weekly
+average with achievements and a "what to do next" verdict every week, and a month summary with
+a forecast at the end of the cycle.
 
-Все данные хранятся только на вашем Mac. Интернет не нужен, учётных записей нет.
+All data stays on your Mac. No internet connection and no accounts are needed.
 
-<p align="center"><img src="assets/icon.png" width="128" alt="Иконка Fat Loss Tracker"></p>
+<p align="center"><img src="assets/icon.png" width="128" alt="Fat Loss Tracker icon"></p>
 
-## Что умеет
+## Features
 
-- **Цикл на 28 дней** с неделями двух типов — «дефицит» и «поддержание» (диет-брейк).
-  Схемы в один щелчок: 3 + 1, 4 недели дефицита, 2 + 1 + 1, поддержание.
-- **Дневная таблица**: вес, % жира, калории, БЖУ, расход по Garmin, шаги, заметка.
-  Подсветка дней относительно цели по калориям и белку.
-- **Недельные средние** вместо отдельных взвешиваний — дневные колебания в 1–2 % не сбивают с толку.
-- **Ачивки недели** (5 штук): «Весы», «Учёт», «Калории», «Белок», «Темп» — и 5 значков за цикл.
-- **Вердикт недели** по правилам книги: «по плану», «вода первой недели», «слишком быстро»,
-  «одна слабая неделя — держим план», «это не плато, а соблюдение», «плато — вот новые калории».
-- **Бюджет недели**: сколько калорий в день осталось, чтобы выйти в недельную цель.
-- **График**: вес по дням, средние недель, линия плана и тренд с продолжением.
-- **Прогноз**: вес к концу цикла, фактическая норма калорий по вашим данным,
-  дата достижения целевого веса при плановом и при фактическом темпе.
-- **История** за полгода, год и всё время; **калькулятор** нормы, дефицита и макросов.
-- **Резервная копия** одним файлом и восстановление на другом Mac.
+- **28-day cycle** made of two kinds of weeks — "deficit" and "maintenance" (diet break).
+  One-click presets: 3 + 1, 4 deficit weeks, 2 + 1 + 1, maintenance.
+- **Daily table**: weight, body fat %, calories, protein/fat/carbs, Garmin expenditure, steps, note.
+  Days are highlighted against the calorie and protein targets.
+- **Weekly averages** instead of single weigh-ins, so daily swings of 1–2% do not mislead you.
+- **Weekly achievements** (5 badges): Weigh-ins, Logging, Calories, Protein, Pace — plus 5 badges per cycle.
+- **Weekly verdict** following the book's rules: on plan, first-week water, too fast,
+  one slow week — hold the plan, "this is not a plateau, it is adherence", plateau — here are the new calories.
+- **Week budget**: how many calories per day are left to hit the weekly target.
+- **Chart**: daily weight, weekly averages, the plan line and the trend with its projection.
+- **Forecast**: weight at the end of the cycle, actual maintenance calories from your own data,
+  and the date you reach your goal weight at the planned and at the actual rate.
+- **History** for 6 months, a year or all time; a **calculator** for maintenance, deficit and macros.
+- **Backup** to a single file and restore on another Mac.
 
-## Установка
+## Installation
 
-1. Откройте `FatLossTracker-<версия>.dmg` и перетащите приложение в «Программы».
-2. Запустите его. При первом запуске укажите пол, год рождения, рост и активность —
-   приложение предложит норму калорий и создаст первый цикл.
+1. Open `FatLossTracker-<version>.dmg` and drag the app into Applications.
+2. Launch it. On first run enter your sex, birth year, height and activity level —
+   the app suggests maintenance calories and creates your first cycle.
 
-Требуется macOS 11 или новее; сборка универсальная (Apple Silicon и Intel).
+Requires macOS 11 or later; the build is universal (Apple Silicon and Intel).
 
-### Предупреждение macOS при первом запуске
+### The macOS warning on first launch
 
-Приложение не подписано сертификатом Apple Developer ID, поэтому на чужом Mac
-macOS один раз покажет предупреждение о непроверенном разработчике:
+The app is not signed with an Apple Developer ID certificate, so on someone else's Mac
+macOS shows a one-time warning about an unverified developer:
 
-- нажмите «Готово», откройте «Системные настройки» → «Конфиденциальность и безопасность»
-  и внизу нажмите **«Всё равно открыть»** рядом с Fat Loss Tracker;
-- на macOS 14 и старше — правый щелчок по приложению → «Открыть» → «Открыть»;
-- или одной командой: `xattr -dr com.apple.quarantine "/Applications/Fat Loss Tracker.app"`.
+- click "Done", open System Settings → Privacy & Security and click **"Open Anyway"**
+  next to Fat Loss Tracker at the bottom;
+- on macOS 14 and earlier: right-click the app → "Open" → "Open";
+- or with one command: `xattr -dr com.apple.quarantine "/Applications/Fat Loss Tracker.app"`.
 
-Та же инструкция лежит внутри образа (`Как открыть.txt`). Чтобы предупреждения не было
-совсем, нужна подпись Developer ID и нотаризация — см. «Сборка».
+The same instructions are inside the disk image (`How to open.txt`). Removing the warning
+altogether requires Developer ID signing and notarization — see "Building".
 
-## Как пользоваться
+## How to use it
 
-1. **Каждое утро** — вес (после туалета, до еды). **Каждый вечер** — калории и белок.
-   Десятичная запятая и точка равнозначны; Enter и стрелки ↑↓ переходят по строкам.
-2. **Раз в неделю** смотрите карточку недели: среднее, изменение к прошлой неделе,
-   ачивки и вердикт. Одна слабая неделя — не повод менять план.
-3. **В конце цикла** — «Итог месяца»: выполнен ли план, какая получилась фактическая норма.
-   «Новый цикл» подставит её и средний вес последней недели.
+1. **Every morning** — your weight (after the bathroom, before eating). **Every evening** — calories and protein.
+   Decimal comma and point both work; Enter and the ↑↓ arrows move between rows.
+2. **Once a week** look at the week card: the average, the change from the previous week,
+   the badges and the verdict. One slow week is not a reason to change the plan.
+3. **At the end of the cycle** — the month summary: was the plan met, what your actual maintenance turned out to be.
+   "New cycle" pre-fills it together with the last week's average weight.
 
-Что считается выполнением недели:
+What counts as a completed week:
 
-| Ачивка | Условие |
+| Badge | Condition |
 |---|---|
-| Весы | не меньше 6 взвешиваний |
-| Учёт | не меньше 6 дней с калориями |
-| Калории | среднее не выше цели + 5 % (на поддержании — в коридоре ±5 %) |
-| Белок | среднее не ниже 95 % цели |
-| Темп | не меньше 50 % недельной цели (на поддержании — вес в пределах ±0,5 %) |
+| Weigh-ins | at least 6 weigh-ins |
+| Logging | at least 6 days with calories logged |
+| Calories | average no higher than target + 5% (on maintenance: within the ±5% band) |
+| Protein | average at least 95% of target |
+| Pace | at least 50% of the weekly goal (on maintenance: weight within ±0.5%) |
 
-Методика и разбор формул — в [docs/REVIEW.md](docs/REVIEW.md).
+The method and the formulas are described in [docs/REVIEW.md](docs/REVIEW.md).
 
-## Данные и резервные копии
+## Data and backups
 
-- Папка с данными: `~/Library/Application Support/Fat Loss Tracker`
-  («Настройки» → «Показать папку с данными»): `log.csv` — дневник (открывается в Numbers и Excel),
-  `settings.json` — профиль и циклы, `backups/` — ежедневные копии дневника за 14 дней.
-- «Настройки» → «Сохранить резервную копию» — один файл `.json` со всем содержимым;
-  «Восстановить из копии…» — перенос на другой Mac.
-- Удаление или обновление приложения данные не затрагивает.
+- Data folder: `~/Library/Application Support/Fat Loss Tracker`
+  (Settings → "Show data folder"): `log.csv` is the daily log (opens in Numbers and Excel),
+  `settings.json` holds the profile and cycles, `backups/` keeps daily copies of the log for 14 days.
+- Settings → "Save backup" writes a single `.json` file with everything;
+  "Restore from backup…" brings it back on another Mac.
+- Deleting or updating the app does not touch the data.
 
-## Для разработки
+## Development
 
-Ядро расчётов и сервер — на стандартной библиотеке Python 3.10+, без зависимостей.
+The calculation core and the server use only the Python 3.10+ standard library.
 
 ```bash
-python3 app.py                               # запуск в браузере, http://127.0.0.1:8765
-python3 -m unittest discover -s tests        # тесты формул (числовые примеры из книги)
-FLT_DATA_DIR=/tmp/flt-demo python3 app.py    # отдельная папка данных для экспериментов
+python3 app.py                               # run in the browser, http://127.0.0.1:8765
+python3 -m unittest discover -s tests        # formula tests (numeric examples from the book)
+FLT_DATA_DIR=/tmp/flt-demo python3 app.py    # a separate data folder for experiments
 ```
 
-Или двойной щелчок по `Запустить трекер.command`.
+Or double-click `Run Tracker.command`.
 
-| Путь | Что там |
+| Path | What it is |
 |---|---|
-| `flt/core.py` | все формулы и логика цикла, без ввода-вывода |
-| `flt/store.py` | хранение: CSV-дневник, JSON-настройки, резервные копии |
-| `app.py` | локальный HTTP-сервер (только 127.0.0.1) и API |
-| `static/index.html` | интерфейс одним файлом: таблица, графики на SVG, диалоги |
-| `desktop.py` | окно приложения (системный WebKit через pywebview) |
-| `packaging/` | сборка `.app` и `.dmg` |
-| `tools/import_numbers.py` | разовый импорт истории из таблицы Numbers |
-| `tools/make_icon.py` | генерация иконки |
-| `tests/` | тесты ядра |
+| `flt/core.py` | all formulas and the cycle logic, no I/O |
+| `flt/store.py` | storage: CSV log, JSON settings, backups |
+| `app.py` | local HTTP server (127.0.0.1 only) and the API |
+| `static/index.html` | the single-file interface: table, SVG charts, dialogs |
+| `desktop.py` | the app window (system WebKit via pywebview) |
+| `packaging/` | building the `.app` and the `.dmg` |
+| `tools/import_numbers.py` | one-off import of history from a Numbers spreadsheet |
+| `tools/make_icon.py` | icon generator |
+| `tests/` | core tests |
 
-### Сборка
+### Building
 
 ```bash
 packaging/build.sh
 ```
 
-Скрипт создаёт окружение с PyInstaller и pywebview вне проекта
-(`~/Library/Caches/FatLossTracker-build`), прогоняет тесты, собирает универсальное приложение,
-подписывает его, запускает самопроверку собранного файла и кладёт образ в `dist/`.
+The script creates an environment with PyInstaller and pywebview outside the project
+(`~/Library/Caches/FatLossTracker-build`), runs the tests, builds a universal app,
+signs it, runs a self-test of the built binary and puts the disk image into `dist/`.
 
-Для раздачи без предупреждений Gatekeeper нужен платный аккаунт Apple Developer:
+Distributing without Gatekeeper warnings requires a paid Apple Developer account:
 
 ```bash
-FLT_SIGN_ID="Developer ID Application: Имя (TEAMID)" packaging/build.sh
-xcrun notarytool submit dist/FatLossTracker-<версия>.dmg --keychain-profile <профиль> --wait
-xcrun stapler staple dist/FatLossTracker-<версия>.dmg
+FLT_SIGN_ID="Developer ID Application: Name (TEAMID)" packaging/build.sh
+xcrun notarytool submit dist/FatLossTracker-<version>.dmg --keychain-profile <profile> --wait
+xcrun stapler staple dist/FatLossTracker-<version>.dmg
 ```
 
-Версия задаётся в `flt/__init__.py`.
+The version is set in `flt/__init__.py`.
 
-### Импорт из Numbers
+### Importing from Numbers
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install numbers-parser
-.venv/bin/python tools/import_numbers.py "/путь/к/WeightLossTable.numbers" --dry-run
+.venv/bin/python tools/import_numbers.py "/path/to/WeightLossTable.numbers" --dry-run
 ```
 
-Импортёр рассчитан на конкретную структуру таблицы (листы циклов с таблицами «Параметры»
-и «Table 1-1»); файл Numbers только читается.
+The importer expects one particular spreadsheet layout (cycle sheets with a parameters table
+and a daily table, Russian column headers); the Numbers file is only read.
 
-## Важно
+## Disclaimer
 
-Трекер — инструмент учёта, а не медицинская рекомендация. При заболеваниях, беременности
-и расстройствах пищевого поведения план питания стоит обсуждать с врачом.
-Книга «Fat Loss Forever» принадлежит её авторам; в проекте использованы только формулы
-и правила расчёта, текста книги в репозитории нет.
+The tracker is a logging tool, not medical advice. With a medical condition, pregnancy or an
+eating disorder, discuss your diet plan with a doctor. "Fat Loss Forever" belongs to its authors;
+this project uses only the formulas and calculation rules, and contains no text from the book.

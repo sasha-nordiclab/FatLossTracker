@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Разовый импорт истории из WeightLossTable.numbers в папку данных приложения
-(~/Library/Application Support/Fat Loss Tracker или FLT_DATA_DIR).
+"""One-off import of history from a WeightLossTable.numbers spreadsheet into the app's
+data folder (~/Library/Application Support/Fat Loss Tracker, or FLT_DATA_DIR).
 
-Файл Numbers только читается. Нужен пакет numbers-parser (в само приложение он не входит):
+The Numbers file is only read. The numbers-parser package is required (it is not part of the app):
 
     python3 -m venv .venv && .venv/bin/pip install numbers-parser
-    .venv/bin/python tools/import_numbers.py "/путь/к/WeightLossTable.numbers"
+    .venv/bin/python tools/import_numbers.py "/path/to/WeightLossTable.numbers"
 
-Листы циклов (таблица «Table 1-1») становятся циклами, сводные листы («all …»)
-только заполняют дни и поля, которых нет в листах циклов. Уже существующие
-значения в log.csv не перезаписываются (если не указать --overwrite).
+The importer expects one particular layout with Russian headers: cycle sheets (a "Параметры"
+table plus a daily "Table 1-1" table) become cycles; summary sheets ("all …") only fill in
+days and fields missing from the cycle sheets. Values already present in log.csv are not
+overwritten unless --overwrite is given.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from flt import store  # noqa: E402
 
+# Column headers as they appear in the spreadsheet (Russian and English variants)
 HEADERS = {
     "вес": "weight", "weight": "weight",
     "процент жира": "bf",
@@ -43,13 +45,13 @@ def num(cell):
 
 
 def read_daily(table, shift_years=0):
-    """Возвращает {iso-дата: {поле: значение}} из дневной таблицы."""
+    """Returns {iso date: {field: value}} from a daily table."""
     cols = {}
     for c in range(table.num_cols):
         h = str(table.cell(0, c).value or "").strip().lower()
         if h in HEADERS and HEADERS[h] not in cols:
             cols[HEADERS[h]] = c
-    if "weight" not in cols and table.num_cols >= 2:  # лист без заголовков: дата, вес
+    if "weight" not in cols and table.num_cols >= 2:  # sheet without headers: date, weight
         cols = {"weight": 1}
     out = {}
     for r in range(1, table.num_rows):
@@ -75,13 +77,13 @@ def read_daily(table, shift_years=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("numbers_file")
-    ap.add_argument("--overwrite", action="store_true", help="перезаписывать значения, уже имеющиеся в log.csv")
+    ap.add_argument("--overwrite", action="store_true", help="overwrite values that already exist in log.csv")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     try:
         from numbers_parser import Document
     except ImportError:
-        sys.exit("Нужен пакет numbers-parser:  pip install numbers-parser")
+        sys.exit("The numbers-parser package is required:  pip install numbers-parser")
 
     doc = Document(args.numbers_file)
     cycle_days, extra_days, cycles, notes = {}, {}, [], []
@@ -95,10 +97,10 @@ def main():
                 continue
             start = date(first.year, first.month, first.day)
             shift = 0
-            if prev_start and start < prev_start:  # опечатка в годе: лист идёт позже, а дата раньше
+            if prev_start and start < prev_start:  # year typo: the sheet comes later but its dates are earlier
                 shift = 1
                 start = date(start.year + 1, start.month, start.day)
-                notes.append(f"лист «{sheet.name}»: год в датах исправлен на {start.year}")
+                notes.append(f"sheet \"{sheet.name}\": year in dates corrected to {start.year}")
             prev_start = start
             days = read_daily(daily, shift)
             for d, rec in days.items():
@@ -120,7 +122,7 @@ def main():
             coef = by("Коэффициент дефицита") or 840
             sw = by("Средний вес")
             if not maintenance or len(days) < 7:
-                notes.append(f"лист «{sheet.name}»: пропущен как цикл (нет параметров или данных)")
+                notes.append(f"sheet \"{sheet.name}\": skipped as a cycle (no parameters or data)")
                 continue
             cycles.append({
                 "id": start.isoformat(), "start": start.isoformat(), "weeks": ["cut"] * 4,
@@ -128,7 +130,7 @@ def main():
                 "coef": round(coef), "protein_per_lbm": 2.3,
                 "start_weight": round(sw, 2) if sw and 50 <= sw <= 130 else None,
                 "start_bf": round(bf * 100, 1) if bf and bf <= 1 else None,
-                "start_mode": "auto", "imported": True, "note": f"Импорт из Numbers, лист «{sheet.name}»",
+                "start_mode": "auto", "imported": True, "note": f"Imported from Numbers, sheet \"{sheet.name}\"",
             })
         else:
             for t in sheet.tables:
@@ -138,11 +140,11 @@ def main():
                         for f, v in rec.items():
                             tgt.setdefault(f, v)
 
-    # «Active Garmin» в части листов — активные калории, в новых — общий расход: делим по медиане
+    # "Active Garmin" holds active calories in some sheets and total expenditure in newer ones
     for name in ("garmin_active",):
         vals = [r[name] for r in cycle_days.values() if name in r]
         if vals:
-            notes.append(f"Garmin: активные калории — {len(vals)} дней (медиана {statistics.median(vals):.0f})")
+            notes.append(f"Garmin: active calories — {len(vals)} days (median {statistics.median(vals):.0f})")
 
     merged = {}
     for d in sorted(set(cycle_days) | set(extra_days)):
@@ -150,12 +152,12 @@ def main():
         rec.update(cycle_days.get(d, {}))
         merged[d] = rec
 
-    # пересекающиеся циклы (после исправления дат) убираем — остаётся более ранний лист
+    # overlapping cycles (after date fixes) are dropped — the earlier sheet wins
     cycles.sort(key=lambda c: c["start"])
     kept = []
     for c in cycles:
         if kept and (date.fromisoformat(c["start"]) - date.fromisoformat(kept[-1]["start"])).days < 28:
-            notes.append(f"цикл {c['start']} пересекается с {kept[-1]['start']} — не создан (данные дней сохранены)")
+            notes.append(f"cycle {c['start']} overlaps {kept[-1]['start']} — not created (daily data kept)")
             continue
         kept.append(c)
 
@@ -175,16 +177,16 @@ def main():
     new_cycles = [c for c in kept if c["id"] not in have]
     settings["cycles"].extend(new_cycles)
 
-    print(f"Дней в файле Numbers: {len(merged)} ({min(merged)} … {max(merged)})")
-    print(f"Новых значений: {added}, перезаписано: {changed}, новых циклов: {len(new_cycles)}")
+    print(f"Days in the Numbers file: {len(merged)} ({min(merged)} … {max(merged)})")
+    print(f"New values: {added}, overwritten: {changed}, new cycles: {len(new_cycles)}")
     for n in notes:
         print("  ·", n)
     if args.dry_run:
-        print("Пробный запуск: ничего не записано.")
+        print("Dry run: nothing was written.")
         return
     store.save_log(log)
     store.save_settings(settings)
-    print(f"Записано: {store.LOG_FILE} и {store.SETTINGS_FILE}")
+    print(f"Written: {store.LOG_FILE} and {store.SETTINGS_FILE}")
 
 
 if __name__ == "__main__":

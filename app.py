@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Fat Loss Tracker — локальный трекер веса и калорий по 4-недельным циклам.
+"""Fat Loss Tracker — a local weight and calorie tracker built around 4-week cycles.
 
-Это серверная часть: считает и отдаёт страницу интерфейса. Её использует и
-самостоятельное приложение (desktop.py), и запуск «для разработки» в браузере:
+This is the server side: it does the maths and serves the interface page. It is used
+both by the standalone app (desktop.py) and when running from source in a browser:
 
-    python3 app.py            (откроет http://127.0.0.1:8765 в браузере)
-    python3 app.py --no-open  (только сервер)
+    python3 app.py            (opens http://127.0.0.1:8765 in the browser)
+    python3 app.py --no-open  (server only)
 
-Нужна только стандартная библиотека Python 3.9+. Данные лежат в
-~/Library/Application Support/Fat Loss Tracker и никуда не отправляются.
+Only the Python 3.9+ standard library is needed. Data lives in
+~/Library/Application Support/Fat Loss Tracker and is never sent anywhere.
 """
 from __future__ import annotations
 
@@ -25,17 +25,17 @@ from urllib.parse import parse_qs, urlparse
 
 from flt import __version__, core, store
 
-# В собранном приложении (PyInstaller) ресурсы лежат в sys._MEIPASS
+# In the bundled app (PyInstaller) resources live in sys._MEIPASS
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 INDEX = ROOT / "static" / "index.html"
 CYCLE_KEYS = ("start", "weeks", "rate_pct", "maintenance", "coef", "protein_per_lbm",
               "start_weight", "start_bf", "start_mode", "note")
 
 
-CYCLE_LABELS = {"rate_pct": "Темп", "maintenance": "Норма калорий", "coef": "Ккал на кг в неделю",
-                "protein_per_lbm": "Белок на кг LBM", "start_weight": "Стартовый вес", "start_bf": "Стартовый % жира",
-                "birth_year": "Год рождения", "height": "Рост", "activity": "Активность",
-                "goal_weight": "Целевой вес", "carb_share": "Доля углеводов"}
+CYCLE_LABELS = {"rate_pct": "Rate", "maintenance": "Maintenance calories", "coef": "kcal per kg/week",
+                "protein_per_lbm": "Protein per kg LBM", "start_weight": "Starting weight", "start_bf": "Starting body fat %",
+                "birth_year": "Birth year", "height": "Height", "activity": "Activity",
+                "goal_weight": "Goal weight", "carb_share": "Carb share"}
 
 
 class ApiError(Exception):
@@ -46,30 +46,30 @@ def find_cycle(settings: dict, cid: str) -> dict:
     for c in settings["cycles"]:
         if c["id"] == cid:
             return c
-    raise ApiError("Цикл не найден")
+    raise ApiError("Cycle not found")
 
 
 def clean_cycle(raw: dict) -> dict:
     try:
         start = date.fromisoformat(str(raw.get("start")))
     except ValueError:
-        raise ApiError("Некорректная дата начала цикла")
+        raise ApiError("Invalid cycle start date")
     weeks = raw.get("weeks") or ["cut"] * 4
     if len(weeks) != 4 or any(w not in core.WEEK_MODES for w in weeks):
-        raise ApiError("Нужно четыре недели: cut или maint")
+        raise ApiError("Four weeks are required: cut or maint")
 
     def num(key, lo, hi, default=None, required=False):
         v = raw.get(key)
         if v in (None, ""):
             if required:
-                raise ApiError(f"Не заполнено поле: {CYCLE_LABELS.get(key, key)}")
+                raise ApiError(f"Required field is empty: {CYCLE_LABELS.get(key, key)}")
             return default
         try:
             x = float(str(v).replace(",", "."))
         except ValueError:
-            raise ApiError(f"Не число: {key}")
+            raise ApiError(f"Not a number: {CYCLE_LABELS.get(key, key)}")
         if not lo <= x <= hi:
-            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} вне диапазона {lo:g}–{hi:g}")
+            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} is outside the range {lo:g}–{hi:g}")
         return x
 
     return {
@@ -116,7 +116,7 @@ def history(settings: dict, log: dict, today: date) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "FatLossTracker/1.0"
 
-    def log_message(self, fmt, *args):  # тихий сервер: в консоль только ошибки
+    def log_message(self, fmt, *args):  # quiet server: only errors go to the console
         if args and str(args[1])[:1] in "45":
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _local_only(self) -> bool:
-        """Запросы принимаются только с этой же машины и только со своей страницы."""
+        """Requests are accepted only from this machine and only from the app's own page."""
         host = (self.headers.get("Host") or "").split(":")[0]
         if host not in ("127.0.0.1", "localhost"):
             return False
@@ -189,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > 8_000_000:
-                raise ApiError("Слишком большой запрос")
+                raise ApiError("Request is too large")
             body = json.loads(self.rfile.read(n) or b"{}")
             settings, log, today = store.load_settings(), store.load_log(), self._today()
             path = urlparse(self.path).path
@@ -208,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
                     if c["id"] == old_id:
                         continue
                     if abs((date.fromisoformat(c["start"]) - s_new).days) < core.CYCLE_DAYS:
-                        raise ApiError(f"Пересечение с циклом, который начинается {c['start']}: цикл длится 28 дней")
+                        raise ApiError(f"Overlaps the cycle that starts on {c['start']}: a cycle lasts 28 days")
                 settings["cycles"] = [c for c in settings["cycles"] if c["id"] != old_id]
                 settings["cycles"].append(new)
                 store.save_settings(settings)
@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
                             continue
                         x = float(str(v).replace(",", "."))
                         if not lo <= x <= hi:
-                            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} вне диапазона {lo:g}–{hi:g}")
+                            raise ApiError(f"{CYCLE_LABELS.get(key, key)}: {x:g} is outside the range {lo:g}–{hi:g}")
                         p[key] = int(x) if key == "birth_year" else x
                 store.save_settings(settings)
                 return self._json({"profile": p})
@@ -242,14 +242,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/calc":
                 return self._json(core.calculator(body))
 
-            if path == "/api/reveal":  # показать папку с данными в Finder
+            if path == "/api/reveal":  # show the data folder in Finder
                 store.DATA.mkdir(parents=True, exist_ok=True)
                 subprocess.Popen(["open", str(store.DATA)])
                 return self._json({"ok": True})
 
             if path == "/api/restore":
                 if body.get("app") != "FatLossTracker" or not isinstance(body.get("log"), dict):
-                    raise ApiError("Это не файл резервной копии Fat Loss Tracker")
+                    raise ApiError("This is not a Fat Loss Tracker backup file")
                 new_log = {}
                 for day, rec in body["log"].items():
                     store.set_day(new_log, day, rec)
@@ -274,7 +274,7 @@ def port_in_use(port: int) -> bool:
 
 
 def make_server(port: int = 0, today: date | None = None) -> ThreadingHTTPServer:
-    """Создаёт сервер на 127.0.0.1 (port=0 — любой свободный порт)."""
+    """Creates the server on 127.0.0.1 (port=0 means any free port)."""
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     srv.today = today
@@ -284,23 +284,23 @@ def make_server(port: int = 0, today: date | None = None) -> ThreadingHTTPServer
 def main():
     ap = argparse.ArgumentParser(description="Fat Loss Tracker")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--no-open", action="store_true", help="не открывать браузер")
-    ap.add_argument("--today", help="подменить сегодняшнюю дату (ГГГГ-ММ-ДД), для проверки")
+    ap.add_argument("--no-open", action="store_true", help="do not open the browser")
+    ap.add_argument("--today", help="override today's date (YYYY-MM-DD), for testing")
     args = ap.parse_args()
     url = f"http://127.0.0.1:{args.port}/"
     if port_in_use(args.port):
-        print(f"Трекер уже запущен: {url}")
+        print(f"The tracker is already running: {url}")
         if not args.no_open:
             webbrowser.open(url)
         return
     srv = make_server(args.port, date.fromisoformat(args.today) if args.today else None)
-    print(f"Fat Loss Tracker: {url}\nДанные: {store.DATA}\nОстановить: Ctrl+C")
+    print(f"Fat Loss Tracker: {url}\nData: {store.DATA}\nStop: Ctrl+C")
     if not args.no_open:
         webbrowser.open(url)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        print("\nОстановлено.")
+        print("\nStopped.")
 
 
 if __name__ == "__main__":

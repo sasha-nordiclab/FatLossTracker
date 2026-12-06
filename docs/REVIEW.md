@@ -1,124 +1,126 @@
-# Ревизия: книга «Fat Loss Forever» и калькулятор в Numbers
+# Review: the book "Fat Loss Forever" and the original Numbers calculator
 
-Документ фиксирует, какие правила и формулы взяты из книги Layne Norton и Peter Baker
-«Fat Loss Forever» (главы 6, 8–11), что показала проверка исходной таблицы
-`WeightLossTable.numbers` и какие решения из этого выросли в приложении.
-Все формулы реализованы в [flt/core.py](../flt/core.py) и проверены на числовых примерах
-книги в [tests/test_core.py](../tests/test_core.py).
+This document records which rules and formulas come from Layne Norton and Peter Baker's
+"Fat Loss Forever" (chapters 6, 8–11), what an audit of the original `WeightLossTable.numbers`
+spreadsheet found, and which design decisions in the app follow from that.
+All formulas are implemented in [flt/core.py](../flt/core.py) and checked against the book's
+numeric examples in [tests/test_core.py](../tests/test_core.py).
 
-## 1. Что берётся из книги
+## 1. What comes from the book
 
-### 1.1. Норма калорий (гл. 6)
+### 1.1. Maintenance calories (ch. 6)
 
-| Что | Формула |
+| What | Formula |
 |---|---|
-| BMR, Харрис — Бенедикт (пересмотр Roza) | муж.: 88,362 + 13,397·вес + 4,799·рост − 5,677·возраст; жен.: 447,593 + 9,247·вес + 3,098·рост − 4,330·возраст |
-| BMR, Мюллер (предпочтительная, учитывает состав тела) | 13,587·LBM + 9,613·жир. масса + 198·(муж. = 1) − 3,351·возраст + 674 |
-| Норма (поддержание) | BMR × коэффициент активности: 1,2 / 1,375 / 1,55 / 1,725 / 1,9 |
-| «Метод проб и ошибок» | норма = средние калории + (потеря веса в кг/нед × коэффициент дефицита) |
+| BMR, Harris–Benedict (Roza revision) | men: 88.362 + 13.397·weight + 4.799·height − 5.677·age; women: 447.593 + 9.247·weight + 3.098·height − 4.330·age |
+| BMR, Müller (preferred, accounts for body composition) | 13.587·LBM + 9.613·fat mass + 198·(male = 1) − 3.351·age + 674 |
+| Maintenance | BMR × activity factor: 1.2 / 1.375 / 1.55 / 1.725 / 1.9 |
+| "Trial and error" method | maintenance = average calories + (weight loss in kg/week × deficit factor) |
 
-Формулы — только отправная точка. Книга прямо говорит, что фактические данные
-(калории + изменение среднего веса за 2–4 недели) точнее любой формулы. Поэтому приложение
-после каждого цикла пересчитывает норму по факту и предлагает её для следующего цикла.
+Formulas are only a starting point. The book is explicit that real data (calories plus the change
+in average weight over 2–4 weeks) beats any formula. So after every cycle the app recalculates
+maintenance from the actual data and offers it for the next cycle.
 
-### 1.2. Сколько ккал «стоит» килограмм (гл. 6)
+### 1.2. What a kilogram "costs" in kcal (ch. 6)
 
-- жировая ткань: 87 % липидов × 9 ккал/г = **7830 ккал/кг**;
-- безжировая масса: 30 % белка × 4 ккал/г = **1200 ккал/кг**;
-- коэффициент дефицита = (доля жира × 7830 + доля LBM × 1200) / 7 — ккал в день на 1 кг потери в неделю.
+- fat tissue: 87% lipid × 9 kcal/g = **7830 kcal/kg**;
+- lean body mass: 30% protein × 4 kcal/g = **1200 kcal/kg**;
+- deficit factor = (fat fraction × 7830 + LBM fraction × 1200) / 7 — kcal per day for 1 kg of loss per week.
 
-| Доля жира в теряемом весе | 50 % | 60 % | 70 % | 80 % | 90 % |
+| Fat fraction of the weight lost | 50% | 60% | 70% | 80% | 90% |
 |---|---|---|---|---|---|
-| ккал/день на 1 кг/нед | 645 | 740 | 834 | 930 | 1024 |
+| kcal/day per 1 kg/week | 645 | 740 | 834 | 930 | 1024 |
 
-Долю жира книга оценивает по исходному проценту жира и по тому, есть ли высокий белок
-и силовые тренировки: чем больше жира и чем лучше «защита» мышц, тем выше доля.
-Для нормального процента жира с высоким белком и силовыми — 80 % (коэффициент 930).
+The book estimates the fat fraction from the starting body fat percentage and from whether protein
+is high and resistance training is present: the more fat there is and the better the muscle is
+"protected", the higher the fraction. For normal body fat with high protein and resistance
+training it is 80% (factor 930).
 
-### 1.3. Темп (гл. 6, 10)
+### 1.3. Rate of loss (ch. 6, 10)
 
-- рабочий диапазон — **0,4–0,8 % массы тела в неделю**; 1 % — верхняя граница, а не цель;
-- дефицит в день = вес × темп × коэффициент; цель по калориям = норма − дефицит;
-- первая неделя дефицита даёт «лишнюю» потерю за счёт воды и гликогена — по ней не судят.
+- the working range is **0.4–0.8% of body weight per week**; 1% is the upper limit, not the goal;
+- daily deficit = weight × rate × factor; calorie target = maintenance − deficit;
+- the first deficit week shows "extra" loss from water and glycogen — it is not judged.
 
-### 1.4. Белок и остальные макросы (гл. 8)
+### 1.4. Protein and the other macros (ch. 8)
 
-Белок считается от безжировой массы (LBM), в дефиците — выше, с возрастом — выше:
+Protein is set from lean body mass (LBM), higher in a deficit and higher with age:
 
-| Возраст | Поддержание, г/кг LBM | Дефицит, г/кг LBM |
+| Age | Maintenance, g/kg LBM | Deficit, g/kg LBM |
 |---|---|---|
-| до 30 | 1,8–2,0 | 2,2–2,4 |
-| 31–40 | 2,0–2,3 | 2,4–2,8 |
-| 41–50 | 2,3–2,6 | 2,8–3,1 |
-| 51–60 | 2,6–2,9 | 3,1–3,5 |
-| 60+ | 2,9–3,2 | 3,5–3,8 |
+| up to 30 | 1.8–2.0 | 2.2–2.4 |
+| 31–40 | 2.0–2.3 | 2.4–2.8 |
+| 41–50 | 2.3–2.6 | 2.8–3.1 |
+| 51–60 | 2.6–2.9 | 3.1–3.5 |
+| 60+ | 2.9–3.2 | 3.5–3.8 |
 
-Оставшиеся калории делятся между углеводами и жирами по предпочтению (в приложении —
-настраиваемая «доля углеводов в остатке», по умолчанию 60 %). Клетчатка — 10–15 г на 1000 ккал.
+The remaining calories are split between carbs and fat by preference (in the app this is the
+adjustable "carb share of the remainder", 60% by default). Fibre: 10–15 g per 1000 kcal.
 
-### 1.5. Как оценивать прогресс (гл. 10)
+### 1.5. How to judge progress (ch. 10)
 
-- взвешивание каждое утро в одинаковых условиях; сравниваются **средние за неделю**;
-- одна слабая неделя — не повод менять план;
-- **плато** — две проверки подряд меньше 50 % недельной цели *при соблюдении калорий*;
-- сначала исключить ложное плато: недосып, стресс, болезнь, неточный учёт;
-- реакция на плато: −5 % углеводов и жиров (затем 10 %, 15 %) и/или +5–10 % активности;
-  **белок не снижают**;
-- важен недельный баланс: переедание в один день компенсируется остальными днями недели,
-  а не «наказанием» на следующий день.
+- weigh in every morning under the same conditions; compare **weekly averages**;
+- one slow week is not a reason to change the plan;
+- a **plateau** is two check-ins in a row below 50% of the weekly goal *while adhering to the calories*;
+- first rule out a false plateau: poor sleep, stress, illness, inaccurate logging;
+- response to a plateau: −5% carbs and fat (then 10%, 15%) and/or +5–10% activity;
+  **protein is never reduced**;
+- the weekly balance is what matters: overeating on one day is offset across the remaining days
+  of the week, not by "punishing" the next day.
 
-### 1.6. Диет-брейки, рефиды, выход из диеты (гл. 9, 11)
+### 1.6. Diet breaks, refeeds, ending the diet (ch. 9, 11)
 
-- диет-брейк: 2–4 недели дефицита, затем 1–2 недели на уровне нормы;
-- рефид — день(и) на уровне нормы за счёт углеводов; недельный дефицит при этом сохраняется;
-- после диеты — сразу на текущую норму без «читдеев»; реверс: +2–10 % углеводов и жиров
-  в неделю, пока средний вес растёт не быстрее 0,2–0,5 %;
-- новый дефицит не начинают, если норма ниже 75 % расчётной или ниже 25 ккал на кг LBM.
+- diet break: 2–4 weeks in a deficit, then 1–2 weeks at maintenance;
+- a refeed is a day (or days) at maintenance achieved with carbs; the weekly deficit is kept;
+- after the diet go straight to current maintenance with no "cheat days"; reverse diet: +2–10% carbs
+  and fat per week as long as average weight rises no faster than 0.2–0.5%;
+- do not start a new deficit if maintenance is below 75% of the predicted value or below 25 kcal per kg LBM.
 
-## 2. Проверка исходной таблицы Numbers
+## 2. Audit of the original Numbers spreadsheet
 
-Таблица вела 28-дневные циклы (4 недели, старт в понедельник): лист параметров, дневная
-таблица (вес, % жира, калории, БЖУ, Garmin, шаги, план), недельные средние, наклон тренда
-и «кондиции» ±5 %. Идея и структура правильные и перенесены в приложение. Найденные расхождения:
+The spreadsheet tracked 28-day cycles (4 weeks, starting on a Monday): a parameters sheet, a daily
+table (weight, body fat %, calories, macros, Garmin, steps, plan), weekly averages, a trend slope
+and a ±5% band. The idea and the structure are sound and were carried over into the app.
+The discrepancies found:
 
-| № | Что в таблице | Что не так | Что сделано в приложении |
+| # | In the spreadsheet | What is wrong | What the app does |
 |---|---|---|---|
-| 1 | Константа Харриса — Бенедикта 88,262 | Опечатка: в книге 88,362 (разница 0,1 ккал — на результат не влияет) | Исправлено |
-| 2 | Коэффициент дефицита 840 | Близко к 834 (70 % жира). Для нормального % жира с высоким белком и силовыми книга даёт 930 | Коэффициент задаётся на цикл; подсказка показывает значение по книге для введённых данных |
-| 3 | Белок = 2,3 × LBM | Ниже диапазона книги для дефицита в 31–40 лет (2,4–2,8) | Подсказка с диапазоном по возрасту; по умолчанию — нижняя граница |
-| 4 | Темп всегда 1 % в неделю | Это потолок, а не рабочее значение (0,4–0,8 %) | По умолчанию 0,7 %; при значении выше 0,8 % — предупреждение |
-| 5 | Поле «Целевые калории» | По смыслу это норма (поддержание), а цель в дефиците считается ниже — название путает | Раздельно: «норма» и «цель в дефиците» |
-| 6 | Стартовый вес цикла — вручную скопированное среднее прошлой недели | Если забыть обновить, первая неделя и «новая норма» считаются от устаревшего веса и выходят абсурдными | Старт берётся автоматически из среднего за 7 дней до цикла; ручной ввод — только как явный выбор |
-| 7 | Наклон тренда по 7 точкам одной недели | Слишком шумно: дневные колебания (вода, соль) больше недельной потери, «норма по неделе» скачет в разы | Тренд — по всему циклу; норма — по средним калориям и изменению недельных средних |
-| 8 | «Средняя ежедневная потеря» | В расчёт попадает сдвиг первой строки | Считается по регрессии |
-| 9 | «Процент похудания» | Захардкожено 1,0 | Считается из фактического темпа |
-| 10 | Диапазоны формул заданы вручную (например, F2:F22) | При добавлении строк формулы тихо считают по неполным данным | Диапазоны вычисляются из дат цикла |
-| 11 | Опечатки в годе в датах нескольких листов | Ломают сквозную историю | Исправляются при импорте (с отчётом) |
-| 12 | Линия плана идёт от стартового веса в день 1 | Первая неделя сравнивается «среднее со средним», а план требует меньше, чем заложено в цель | План проходит через целевые недельные средние |
-| 13 | Колонка Garmin: где-то активные калории, где-то общий расход | Нельзя сравнивать между листами | Два отдельных поля; калибровка Garmin по фактической норме |
+| 1 | Harris–Benedict constant 88.262 | A typo: the book has 88.362 (a 0.1 kcal difference, no practical effect) | Fixed |
+| 2 | Deficit factor 840 | Close to 834 (70% fat). For normal body fat with high protein and resistance training the book gives 930 | The factor is set per cycle; a hint shows the book value for the data entered |
+| 3 | Protein = 2.3 × LBM | Below the book's deficit range for ages 31–40 (2.4–2.8) | A hint with the range for your age; the default is the lower bound |
+| 4 | Rate always 1% per week | That is the ceiling, not a working value (0.4–0.8%) | Default 0.7%; a warning above 0.8% |
+| 5 | A field called "target calories" | It actually holds maintenance, while the deficit target is computed below it — the name misleads | Separate "maintenance" and "deficit target" |
+| 6 | Cycle starting weight copied by hand from the previous week's average | If it is not updated, the first week and the "new maintenance" are computed from a stale weight and come out absurd | The start is taken automatically from the 7-day average before the cycle; manual entry only as an explicit choice |
+| 7 | Trend slope over the 7 points of a single week | Far too noisy: daily swings (water, salt) exceed a week's loss, so "maintenance by week" jumps by a factor of several | Trend over the whole cycle; maintenance from average calories and the change in weekly averages |
+| 8 | "Average daily loss" | The first-row offset leaks into the calculation | Computed by regression |
+| 9 | "Loss percentage" | Hard-coded to 1.0 | Computed from the actual rate |
+| 10 | Formula ranges set by hand (for example F2:F22) | When rows are added the formulas silently use incomplete data | Ranges are derived from the cycle dates |
+| 11 | Year typos in the dates of several sheets | They break the continuous history | Corrected on import (and reported) |
+| 12 | The plan line starts from the starting weight on day 1 | The first week is compared average-to-average, so the plan demands less than the target implies | The plan passes through the target weekly averages |
+| 13 | Garmin column: active calories in some places, total expenditure in others | The sheets cannot be compared | Two separate fields; Garmin is calibrated against actual maintenance |
 
-Расчёты BMR по Мюллеру, дефицита и цели по калориям в таблице совпадают с книгой.
+The Müller BMR, deficit and calorie target calculations in the spreadsheet match the book.
 
-## 3. Чего в таблице не было и что добавлено
+## 3. What the spreadsheet lacked and the app adds
 
-1. **Недели разного типа внутри цикла.** Каждая из четырёх недель — «дефицит» или
-   «поддержание» (диет-брейк). Готовые схемы: 3 + 1, 4 недели дефицита, 2 + 1 + 1, поддержание.
-2. **Недельные ачивки** (5 на неделю, 25 на цикл): «Весы» (≥ 6 взвешиваний), «Учёт»
-   (≥ 6 дней с калориями), «Калории» (среднее ≤ цели + 5 %; на поддержании — в коридоре ±5 %),
-   «Белок» (≥ 95 % цели), «Темп» (≥ 50 % недельной цели; на поддержании — вес в пределах ±0,5 %).
-3. **Вердикт недели по правилам книги**: «по плану», «вода первой недели», «слишком быстро»,
-   «одна слабая неделя — держим план», «это не плато, а соблюдение», «плато — вот новые калории».
-4. **Бюджет недели**: сколько калорий в день осталось до конца недели, чтобы выйти в цель.
-5. **Фактическая норма** по каждому циклу и её сравнение с формулами и с Garmin.
-6. **Прогноз**: вес к концу цикла по плану и по тренду, дата достижения целевого веса
-   при плановом и при фактическом темпе.
-7. **Итог месяца**: 5 значков цикла («месяц в плане» — выполнено ≥ 75 % плана, полнота учёта,
-   белок, 4 сильные недели) и подсказка для параметров следующего цикла.
-8. **Сквозная история**: недельные средние за полгода, год и всё время, таблица всех циклов.
+1. **Different kinds of weeks within a cycle.** Each of the four weeks is either "deficit" or
+   "maintenance" (diet break). Presets: 3 + 1, 4 deficit weeks, 2 + 1 + 1, maintenance.
+2. **Weekly achievements** (5 per week, 25 per cycle): Weigh-ins (≥ 6 weigh-ins), Logging
+   (≥ 6 days with calories), Calories (average ≤ target + 5%; on maintenance within the ±5% band),
+   Protein (≥ 95% of target), Pace (≥ 50% of the weekly goal; on maintenance weight within ±0.5%).
+3. **A weekly verdict following the book's rules**: on plan, first-week water, too fast,
+   one slow week — hold the plan, "this is not a plateau, it is adherence", plateau — here are the new calories.
+4. **Week budget**: how many calories per day are left until the end of the week to hit the target.
+5. **Actual maintenance** for every cycle, compared with the formulas and with Garmin.
+6. **Forecast**: weight at the end of the cycle by plan and by trend, and the date the goal weight
+   is reached at the planned and at the actual rate.
+7. **Month summary**: 5 cycle badges ("month on plan" means ≥ 75% of the plan achieved, logging
+   completeness, protein, 4 strong weeks) and a suggestion for the next cycle's settings.
+8. **Continuous history**: weekly averages for 6 months, a year and all time, and a table of all cycles.
 
-## 4. Границы применимости
+## 4. Limits
 
-Трекер считает и подсказывает по правилам одной книги; это не медицинская рекомендация.
-Процент жира с бытовых весов неточен — он влияет на LBM, белок и формулу Мюллера, поэтому
-приложение при любой возможности опирается на фактические данные (калории и средний вес),
-а не на состав тела.
+The tracker calculates and advises by the rules of a single book; it is not medical advice.
+Body fat percentage from home scales is inaccurate — it affects LBM, protein and the Müller
+formula — so wherever possible the app relies on actual data (calories and average weight)
+rather than on body composition.

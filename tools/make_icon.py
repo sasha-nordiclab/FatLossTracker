@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Рисует иконку приложения: assets/icon.png (1024 px) и assets/icon.icns.
+"""Draws the app icon: assets/icon.png (1024 px) and assets/icon.icns.
 
-Нужен Pillow (есть в окружении сборки) и системная утилита iconutil.
-Готовые файлы лежат в репозитории, запускать нужно только при смене иконки.
+Requires Pillow and the system iconutil tool. The generated files are committed,
+so this only needs to be run when the icon changes.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-S = 4            # сглаживание: рисуем в 4 раза крупнее
+S = 4            # anti-aliasing: draw at 4x and scale down
 N = 1024 * S
 
 
@@ -22,7 +22,7 @@ def px(v: float) -> int:
 
 
 def main() -> None:
-    # фон: вертикальный градиент в скруглённом квадрате (поля как у иконок macOS)
+    # background: vertical gradient in a rounded square (margins as in macOS icons)
     grad = Image.new("RGB", (1, N))
     top, bottom = (58, 141, 232), (22, 82, 170)
     for y in range(N):
@@ -35,7 +35,7 @@ def main() -> None:
     img.paste(grad, (0, 0), mask)
     d = ImageDraw.Draw(img)
 
-    # четыре недельных столбика — средний вес снижается от недели к неделе
+    # four weekly bars — the average weight goes down week by week
     base, left, width, gap = 760, 232, 116, 32
     heights = (440, 372, 316, 268)
     for i, h in enumerate(heights):
@@ -43,7 +43,7 @@ def main() -> None:
         d.rounded_rectangle((px(x), px(base - h), px(x + width), px(base)), radius=px(22), fill=(255, 255, 255, 235))
         d.rectangle((px(x), px(base - 30), px(x + width), px(base)), fill=(255, 255, 255, 235))
 
-    # линия тренда с точками взвешиваний
+    # trend line with weigh-in dots
     pts = [(left + i * (width + gap) + width / 2, base - h - 78) for i, h in enumerate(heights)]
     orange = (255, 138, 61, 255)
     d.line([(px(x), px(y)) for x, y in pts], fill=orange, width=px(26), joint="curve")
@@ -62,7 +62,7 @@ def main() -> None:
             img.resize((size, size), Image.LANCZOS).save(iconset / f"icon_{size}x{size}.png")
             img.resize((size * 2, size * 2), Image.LANCZOS).save(iconset / f"icon_{size}x{size}@2x.png")
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(ASSETS / "icon.icns")], check=True)
-    print("готово:", ASSETS / "icon.png", ASSETS / "icon.icns")
+    print("done:", ASSETS / "icon.png", ASSETS / "icon.icns")
 
 
 if __name__ == "__main__":

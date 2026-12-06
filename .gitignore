@@ -4,17 +4,17 @@ __pycache__/
 .venv/
 venv/
 
-# Сборка
+# Build output
 build/
 dist/
 *.dmg
 
-# Личные данные и локальные заметки не попадают в репозиторий
+# Personal data and local notes never go into the repository
 data/
 *.local.md
 *.numbers
 
-# macOS и служебное
+# macOS and tooling
 .DS_Store
 *.tmp
 .claude/

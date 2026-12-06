@@ -1,4 +1,4 @@
-"""Хранилище: дневник в CSV (открывается в Numbers), настройки и циклы в JSON."""
+"""Storage: the daily log as CSV (opens in Numbers or Excel), settings and cycles as JSON."""
 from __future__ import annotations
 
 import csv
@@ -10,8 +10,8 @@ from datetime import date
 from pathlib import Path
 
 APP_NAME = "Fat Loss Tracker"
-# Данные каждого пользователя лежат в его домашней папке, отдельно от программы:
-# так приложение можно передавать другим, а в проекте нет личных записей.
+# Each user's data lives in their home folder, separate from the program:
+# the app can be handed to other people and the project holds no personal records.
 DATA = Path(os.environ.get("FLT_DATA_DIR") or Path.home() / "Library" / "Application Support" / APP_NAME)
 LOG_FILE = DATA / "log.csv"
 SETTINGS_FILE = DATA / "settings.json"
@@ -22,8 +22,8 @@ COLUMNS = ("date",) + NUMERIC + ("note",)
 LIMITS = {"weight": (30, 250), "bf": (3, 60), "kcal": (0, 10000), "protein": (0, 600), "fat": (0, 600),
           "carbs": (0, 1500), "garmin": (0, 10000), "garmin_active": (0, 10000), "steps": (0, 100000)}
 
-LABELS = {"weight": "Вес", "bf": "% жира", "kcal": "Ккал", "protein": "Белки", "fat": "Жиры", "carbs": "Углеводы",
-          "garmin": "Garmin", "garmin_active": "Garmin (активные)", "steps": "Шаги"}
+LABELS = {"weight": "Weight", "bf": "Body fat %", "kcal": "kcal", "protein": "Protein", "fat": "Fat", "carbs": "Carbs",
+          "garmin": "Garmin", "garmin_active": "Garmin (active)", "steps": "Steps"}
 
 DEFAULT_PROFILE = {"sex": "m", "birth_year": None, "height": None, "activity": 1.55,
                    "goal_weight": None, "carb_share": 0.6}
@@ -93,7 +93,7 @@ def save_log(log: dict) -> None:
 
 
 def set_day(log: dict, day: str, values: dict) -> None:
-    """Обновляет поля дня с проверкой диапазонов. None/'' — очистить поле."""
+    """Updates a day's fields with range checks. None/'' clears a field."""
     date.fromisoformat(day)
     rec = dict(log.get(day) or {})
     for f, v in values.items():
@@ -105,14 +105,14 @@ def set_day(log: dict, day: str, values: dict) -> None:
                 rec.pop("note", None)
             continue
         if f not in NUMERIC:
-            raise ValueError(f"неизвестное поле: {f}")
+            raise ValueError(f"unknown field: {f}")
         if v is None or v == "":
             rec.pop(f, None)
             continue
         x = float(str(v).replace(",", "."))
         lo, hi = LIMITS[f]
         if not lo <= x <= hi:
-            raise ValueError(f"{LABELS[f]}: значение {x:g} вне диапазона {lo}–{hi}")
+            raise ValueError(f"{LABELS[f]}: {x:g} is outside the range {lo}–{hi}")
         rec[f] = x
     if rec:
         log[day] = rec
@@ -138,14 +138,14 @@ def save_settings(s: dict) -> None:
 
 
 def export_backup() -> dict:
-    """Полная резервная копия: профиль, циклы и дневник одним файлом."""
+    """Full backup: profile, cycles and the log in a single file."""
     s = load_settings()
     return {"app": "FatLossTracker", "format": 1, "exported": date.today().isoformat(),
             "profile": s["profile"], "cycles": s["cycles"], "log": load_log()}
 
 
 def restore_backup(profile: dict, cycles: list, log: dict) -> None:
-    """Заменяет все данные содержимым резервной копии (старые файлы сохраняются в backups/)."""
+    """Replaces all data with the contents of a backup (the old files are kept in backups/)."""
     with _lock:
         BACKUPS.mkdir(parents=True, exist_ok=True)
         stamp = date.today().isoformat()

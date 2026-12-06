@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Сборка «Fat Loss Tracker.app» через PyInstaller. Запускать через packaging/build.sh.
+# Builds "Fat Loss Tracker.app" with PyInstaller. Run it through packaging/build.sh.
 import os
 import sys
 
@@ -8,7 +8,7 @@ sys.path.insert(0, ROOT)
 from flt import __version__  # noqa: E402
 
 NAME = "Fat Loss Tracker"
-ARCH = os.environ.get("FLT_TARGET_ARCH") or None  # universal2 | arm64 | x86_64 | как у Python
+ARCH = os.environ.get("FLT_TARGET_ARCH") or None  # universal2 | arm64 | x86_64 | same as Python
 
 a = Analysis(
     [os.path.join(ROOT, "desktop.py")],
@@ -30,7 +30,7 @@ app = BUNDLE(
         "CFBundleDisplayName": NAME,
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
-        "CFBundleDevelopmentRegion": "ru",
+        "CFBundleDevelopmentRegion": "en",
         "LSMinimumSystemVersion": "11.0",
         "LSApplicationCategoryType": "public.app-category.healthcare-fitness",
         "NSHighResolutionCapable": True,

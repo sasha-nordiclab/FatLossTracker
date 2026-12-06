@@ -1,6 +1,6 @@
-"""Проверка формул по числовым примерам из книги и логики цикла на синтетике.
+"""Checks the formulas against numeric examples from the book and the cycle logic on synthetic data.
 
-Запуск:  python3 -m unittest discover -s tests
+Run:  python3 -m unittest discover -s tests
 """
 import sys
 import unittest
@@ -13,11 +13,11 @@ from flt import core  # noqa: E402
 
 
 class BookExamples(unittest.TestCase):
-    def test_harris_benedict(self):  # гл. 6
+    def test_harris_benedict(self):  # ch. 6
         self.assertAlmostEqual(core.bmr_harris_benedict("m", 100, 182, 25), 2159.555, places=2)
         self.assertAlmostEqual(core.bmr_harris_benedict("f", 60, 152.4, 25), 1366.29, places=1)
 
-    def test_muller(self):  # гл. 6: 100 кг / 15 % и 60 кг / 15 %
+    def test_muller(self):  # ch. 6: 100 kg / 15% and 60 kg / 15%
         self.assertAlmostEqual(core.bmr_muller("m", 100, 15, 25), 2087.315, places=2)
         self.assertAlmostEqual(core.bmr_muller("f", 60, 15, 25), 1369.679, places=2)
 
@@ -26,17 +26,17 @@ class BookExamples(unittest.TestCase):
             self.assertAlmostEqual(core.deficit_factor(frac), book, delta=1.0)
 
     def test_deficit_examples(self):
-        # мужчина 100 кг, 0,6 %/нед, 80/20 → 558 ккал/день
+        # man, 100 kg, 0.6%/week, 80/20 → 558 kcal/day
         self.assertAlmostEqual(0.6 * core.deficit_factor(0.8), 558, delta=1)
-        # женщина 90 кг, 1 %/нед, 90/10 → 922 ккал/день
+        # woman, 90 kg, 1%/week, 90/10 → 922 kcal/day
         self.assertAlmostEqual(0.9 * core.deficit_factor(0.9), 922, delta=1)
 
     def test_maintenance_trial_and_error(self):
-        # 2400 ккал, −1 кг чистого жира за 4 недели → ≈ 2680
+        # 2400 kcal, −1 kg of pure fat in 4 weeks → ≈ 2680
         self.assertAlmostEqual(core.maintenance_from_data(2400, -1 / 4, core.deficit_factor(1.0)), 2680, delta=1)
-        # 3600 ккал, +2,5 кг за 4 недели (75 % жир) → ≈ 3049
+        # 3600 kcal, +2.5 kg in 4 weeks (75% fat) → ≈ 3049
         self.assertAlmostEqual(core.maintenance_from_data(3600, 2.5 / 4, core.deficit_factor(0.75)), 3049, delta=1)
-        # гл. 11: −0,6 кг/нед на 1770 ккал, коэффициент 834 → 2270
+        # ch. 11: −0.6 kg/week on 1770 kcal, deficit factor 834 → 2270
         self.assertAlmostEqual(core.maintenance_from_data(1770, -0.6, 834), 2270, delta=1)
 
     def test_weight_to_lose(self):
@@ -44,7 +44,7 @@ class BookExamples(unittest.TestCase):
         self.assertAlmostEqual(core.weight_to_lose(90, 36, 20, 0.9), 16.0)
 
     def test_fat_fraction_table(self):
-        self.assertEqual(core.book_fat_fraction("m", 17.5), 0.8)   # норма, белок + силовые → 930
+        self.assertEqual(core.book_fat_fraction("m", 17.5), 0.8)   # normal category, protein + resistance training → 930
         self.assertEqual(core.book_fat_fraction("m", 17.5, True, False), 0.7)  # → 834
         self.assertEqual(core.book_fat_fraction("m", 8), 0.7)
         self.assertEqual(core.book_fat_fraction("f", 36), 0.9)
@@ -53,12 +53,12 @@ class BookExamples(unittest.TestCase):
         self.assertEqual(core.protein_range(30, True), (2.2, 2.4))
         self.assertEqual(core.protein_range(37, True), (2.4, 2.8))
         self.assertEqual(core.protein_range(45, False), (2.3, 2.6))
-        m = core.macros(2019, 190, 0.6)  # гл. 9: 190 Б / ~190 У / ~55 Ж
+        m = core.macros(2019, 190, 0.6)  # ch. 9: 190 P / ~190 C / ~55 F
         self.assertAlmostEqual(m["carbs"], 189, delta=1)
         self.assertAlmostEqual(m["fat"], 56, delta=1)
 
     def test_plateau_adjust(self):
-        # 175 Б / 100 У / 35 Ж = 1415 ккал; −5 % от У+Ж
+        # 175 P / 100 C / 35 F = 1415 kcal; −5% of C+F
         self.assertAlmostEqual(core.plateau_adjust(1415, 175, 5), 700 + 715 * 0.95)
 
 
@@ -72,7 +72,7 @@ def make_log(start, days, w0, per_week, kcal=2000, protein=150, bf=18.0, noise=(
 
 
 class CycleLogic(unittest.TestCase):
-    start = date(2026, 1, 5)  # понедельник
+    start = date(2026, 1, 5)  # Monday
     profile = {"sex": "m", "birth_year": 1990, "height": 180, "activity": 1.55, "goal_weight": 70}
 
     def cycle(self, **kw):
@@ -82,7 +82,7 @@ class CycleLogic(unittest.TestCase):
         return c
 
     def test_on_plan(self):
-        # 75 кг, цель 0,7 % = 0,525 кг/нед; реально теряем 0,5 кг/нед на 2180 ккал
+        # 75 kg, target 0.7% = 0.525 kg/week; actually losing 0.5 kg/week on 2180 kcal
         log = make_log(self.start - timedelta(days=7), 35, 75.25, 0.5, kcal=2180, protein=150)
         a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=28))
         p = a["params"]
@@ -95,11 +95,11 @@ class CycleLogic(unittest.TestCase):
             self.assertEqual(w["verdict"]["level"], "good")
             self.assertEqual(w["earned"], 5, w["achievements"])
         self.assertAlmostEqual(a["trend"]["kg_week"], -0.5, delta=0.03)
-        # норма = 2180 + 0,5 × 840 = 2600
+        # maintenance = 2180 + 0.5 × 840 = 2600
         self.assertAlmostEqual(a["tdee"]["by_trend"], 2600, delta=30)
         self.assertAlmostEqual(a["tdee"]["by_avg"], 2600, delta=10)
         self.assertEqual(a["summary"]["earned"], 25)
-        # до цели 70 кг: ~3 кг при фактических 0,5 кг/нед ≈ 6 недель
+        # to the 70 kg goal: ~3 kg at an actual 0.5 kg/week ≈ 6 weeks
         self.assertAlmostEqual(a["forecast"]["fact"]["weeks"], 6, delta=0.6)
 
     def test_plan_line_hits_weekly_targets(self):
@@ -108,33 +108,33 @@ class CycleLogic(unittest.TestCase):
         kg = a["params"]["kg_week"]
         s = a["params"]["start_weight"]
         plan = [d["plan"] for d in a["days"]]
-        self.assertAlmostEqual(plan[3], s - kg, delta=0.011)       # середина W1
-        self.assertAlmostEqual(plan[10], s - 2 * kg, delta=0.011)  # середина W2
+        self.assertAlmostEqual(plan[3], s - kg, delta=0.011)       # middle of W1
+        self.assertAlmostEqual(plan[10], s - 2 * kg, delta=0.011)  # middle of W2
         self.assertAlmostEqual(plan[17], s - 3 * kg, delta=0.011)
-        self.assertAlmostEqual(plan[24], s - 3 * kg, delta=0.011)  # неделя поддержания — без изменений
+        self.assertAlmostEqual(plan[24], s - 3 * kg, delta=0.011)  # maintenance week — no change
         self.assertAlmostEqual(plan[27], plan[24], places=2)
         self.assertEqual(a["weeks"][3]["target_kcal"], 2600)
         self.assertTrue(all(w["verdict"]["level"] == "pending" for w in a["weeks"]))
 
     def test_plateau_and_adherence(self):
-        # вес стоит две недели при соблюдении калорий → плато
+        # weight flat for two weeks with calories on target → plateau
         log = make_log(self.start - timedelta(days=7), 35, 75.0, 0.0, kcal=2150)
         a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=28))
         self.assertEqual(a["weeks"][0]["verdict"]["level"], "hold")
         self.assertEqual(a["weeks"][1]["verdict"]["level"], "plateau")
         self.assertFalse(a["weeks"][1]["achievements"][4]["ok"])
-        # то же, но калории выше коридора → это соблюдение, а не плато
+        # same, but calories above the range → adherence, not a plateau
         log = make_log(self.start - timedelta(days=7), 35, 75.0, 0.0, kcal=2500)
         a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=28))
         self.assertEqual(a["weeks"][1]["verdict"]["level"], "warn")
-        self.assertIn("соблюдение", a["weeks"][1]["verdict"]["text"])
+        self.assertIn("adherence", a["weeks"][1]["verdict"]["text"])
         self.assertFalse(a["weeks"][1]["achievements"][2]["ok"])
 
     def test_water_week_and_missing_data(self):
         log = make_log(self.start - timedelta(days=7), 14, 76.0, 1.2, kcal=2100)
         a = core.analyze_cycle(self.cycle(), log, self.profile, today=self.start + timedelta(days=8))
         self.assertEqual(a["weeks"][0]["verdict"]["level"], "good")
-        self.assertIn("воды", a["weeks"][0]["verdict"]["text"])
+        self.assertIn("water", a["weeks"][0]["verdict"]["text"])
         self.assertIsNone(a["weeks"][2]["avg_weight"])
         self.assertIsNotNone(a["weeks"][1]["budget"])
 
@@ -151,8 +151,8 @@ class CycleLogic(unittest.TestCase):
         self.assertEqual(a["params"]["start_weight_source"], "first_days")
         self.assertIsNotNone(a["params"]["protein"])
         self.assertIsNone(a["weeks"][0]["delta"])
-        self.assertIsNone(a["weeks"][0]["achievements"][4]["ok"])   # «Темп» не засчитан и не провален
-        self.assertIn("Точка отсчёта", a["weeks"][0]["verdict"]["text"])
+        self.assertIsNone(a["weeks"][0]["achievements"][4]["ok"])   # "Pace" is neither earned nor failed
+        self.assertIn("Baseline week", a["weeks"][0]["verdict"]["text"])
         self.assertAlmostEqual(a["weeks"][1]["delta"], -0.5, delta=0.02)
 
     def test_suggest_and_calculator(self):

@@ -1,9 +1,9 @@
-"""Расчётное ядро трекера.
+"""Calculation core of the tracker.
 
-Формулы взяты из книги Layne Norton, Peter Baker «Fat Loss Forever»
-(главы 6, 8, 9, 10, 11) и из адаптированной таблицы WeightLossTable.numbers.
-Здесь нет ни ввода-вывода, ни веб-сервера: только числа, чтобы всё можно
-было проверить тестами (tests/test_core.py).
+The formulas come from the book "Fat Loss Forever" by Layne Norton and Peter Baker
+(chapters 6, 8, 9, 10, 11) and from the adapted spreadsheet WeightLossTable.numbers.
+There is no I/O and no web server here: only numbers, so that everything can
+be verified by tests (tests/test_core.py).
 """
 from __future__ import annotations
 
@@ -11,54 +11,54 @@ import re
 from datetime import date, timedelta
 from math import sqrt
 
-# --- Константы книги (гл. 6) -------------------------------------------------
+# --- Book constants (ch. 6) --------------------------------------------------
 
-KCAL_PER_KG_FAT_TISSUE = 0.87 * 9 * 1000  # жировая ткань = 87 % липидов × 9 ккал/г
-KCAL_PER_KG_LEAN_TISSUE = 0.30 * 4 * 1000  # LBM = 30 % белка × 4 ккал/г
+KCAL_PER_KG_FAT_TISSUE = 0.87 * 9 * 1000  # adipose tissue = 87% lipids × 9 kcal/g
+KCAL_PER_KG_LEAN_TISSUE = 0.30 * 4 * 1000  # LBM = 30% protein × 4 kcal/g
 
 ACTIVITY_FACTORS = [
-    (1.2, "Сидячий: офис, без тренировок"),
-    (1.375, "Лёгкая активность: офис + немного спорта"),
-    (1.55, "Умеренная: регулярные тренировки (большинство)"),
-    (1.725, "Высокая: тяжёлые тренировки почти каждый день"),
-    (1.9, "Экстра: тяжёлые тренировки + физическая работа"),
+    (1.2, "Sedentary: desk job, no training"),
+    (1.375, "Light: desk job + a little exercise"),
+    (1.55, "Moderate: regular training (most people)"),
+    (1.725, "High: hard training almost every day"),
+    (1.9, "Extreme: hard training + physical job"),
 ]
 
-RATE_MIN, RATE_MAX, RATE_HARD_MAX = 0.4, 0.8, 1.0  # % массы тела в неделю
+RATE_MIN, RATE_MAX, RATE_HARD_MAX = 0.4, 0.8, 1.0  # % of body weight per week
 WEEK_MODES = ("cut", "maint")
 CYCLE_DAYS = 28
-BAND = 0.05  # коридор ±5 % вокруг цели по калориям («Кондиции» из таблицы)
-DOW = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+BAND = 0.05  # ±5% band around the calorie target (the "Conditions" sheet of the spreadsheet)
+DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
-# --- Формулы -----------------------------------------------------------------
+# --- Formulas ----------------------------------------------------------------
 
 def bmr_harris_benedict(sex: str, weight: float, height: float, age: float) -> float:
-    """Пересмотренная формула Харриса — Бенедикта (Roza, 1984). sex: 'm' | 'f'."""
+    """Revised Harris–Benedict equation (Roza, 1984). sex: 'm' | 'f'."""
     if sex == "m":
         return 88.362 + 13.397 * weight + 4.799 * height - 5.677 * age
     return 447.593 + 9.247 * weight + 3.098 * height - 4.330 * age
 
 
 def bmr_muller(sex: str, weight: float, bf_pct: float, age: float) -> float:
-    """Формула Мюллера: учитывает LBM и жировую массу (предпочтительная в книге)."""
+    """Müller equation: accounts for LBM and fat mass (the one the book prefers)."""
     fm = weight * bf_pct / 100
     lbm = weight - fm
     return 13.587 * lbm + 9.613 * fm + 198 * (1 if sex == "m" else 0) - 3.351 * age + 674
 
 
 def deficit_factor(fat_fraction: float) -> float:
-    """ккал/день дефицита на 1 кг потери веса в неделю (Таблица 2, гл. 6).
+    """kcal/day of deficit per 1 kg/week of weight loss (Table 2, ch. 6).
 
-    fat_fraction — доля жира в теряемом весе: 0.8 → 930, 0.7 → 834, 0.9 → 1024.
+    fat_fraction is the share of fat in the weight lost: 0.8 → 930, 0.7 → 834, 0.9 → 1024.
     """
     kcal_per_kg = fat_fraction * KCAL_PER_KG_FAT_TISSUE + (1 - fat_fraction) * KCAL_PER_KG_LEAN_TISSUE
     return kcal_per_kg / 7
 
 
 def bf_category(sex: str, bf_pct: float) -> str:
-    """Категория по Таблице 1 гл. 6. (В Таблице 2 границы чуть другие — 19/20 %
-    вместо 22 % для мужчин; примеры в книге считаются по Таблице 1.)"""
+    """Category per Table 1, ch. 6. (Table 2 uses slightly different limits — 19/20%
+    instead of 22% for men; the book's examples follow Table 1.)"""
     limits = (11, 22, 27) if sex == "m" else (23, 35, 40)
     if bf_pct < limits[0]:
         return "lean"
@@ -69,7 +69,8 @@ def bf_category(sex: str, bf_pct: float) -> str:
     return "obese"
 
 
-# Доля жира в теряемом весе: (обычный белок без силовых, +белок ИЛИ +силовые, +белок и силовые)
+# Share of fat in the weight lost: (normal protein and no resistance training,
+# +protein OR +resistance training, +protein AND resistance training)
 _FAT_FRACTION = {
     "obese": (0.8, 0.9, 0.9),
     "overweight": (0.7, 0.8, 0.9),
@@ -82,7 +83,7 @@ def book_fat_fraction(sex: str, bf_pct: float, high_protein: bool = True, resist
     return _FAT_FRACTION[bf_category(sex, bf_pct)][int(high_protein) + int(resistance)]
 
 
-_PROTEIN_TABLE = [  # (возраст до, без дефицита, в дефиците) — г/кг LBM, Таблица 1 гл. 8
+_PROTEIN_TABLE = [  # (age up to, at maintenance, in a deficit) — g/kg LBM, Table 1, ch. 8
     (30, (1.8, 2.0), (2.2, 2.4)),
     (40, (2.0, 2.3), (2.4, 2.8)),
     (50, (2.3, 2.6), (2.8, 3.1)),
@@ -99,7 +100,7 @@ def protein_range(age: float, deficit: bool) -> tuple[float, float]:
 
 
 def macros(kcal: float, protein_g: float, carb_share: float = 0.6) -> dict:
-    """Белок фиксирован, остаток калорий делится между У и Ж (гл. 8)."""
+    """Protein is fixed; the remaining calories are split between carbs and fat (ch. 8)."""
     rest = max(kcal - protein_g * 4, 0)
     return {
         "kcal": round(kcal),
@@ -111,24 +112,24 @@ def macros(kcal: float, protein_g: float, carb_share: float = 0.6) -> dict:
 
 
 def plateau_adjust(kcal: float, protein_g: float, pct: float) -> float:
-    """Снижение углеводов и жиров на pct % при плато; белок не трогаем (гл. 10)."""
+    """Cut carbs and fat by pct % at a plateau; protein is left alone (ch. 10)."""
     rest = max(kcal - protein_g * 4, 0)
     return protein_g * 4 + rest * (1 - pct / 100)
 
 
 def maintenance_from_data(avg_kcal: float, kg_per_week: float, factor: float) -> float:
-    """«Метод проб и ошибок»: норма = средние калории + дефицит, который объясняет
-    фактическое изменение веса. kg_per_week < 0 — вес падал."""
+    """"Trial and error" method: maintenance = average calories + the deficit that
+    explains the actual weight change. kg_per_week < 0 means weight was dropping."""
     return avg_kcal - kg_per_week * factor
 
 
 def weight_to_lose(weight: float, bf_pct: float, bf_target: float, fat_fraction: float) -> float:
-    """Сколько кг общего веса надо сбросить до целевого % жира (шаги 1–4, гл. 6)."""
+    """Total kg of body weight to lose to reach the target body fat % (steps 1–4, ch. 6)."""
     fat_loss = weight * (bf_pct - bf_target) / 100
     return fat_loss / fat_fraction
 
 
-# --- Статистика --------------------------------------------------------------
+# --- Statistics --------------------------------------------------------------
 
 def _mean(xs):
     return sum(xs) / len(xs) if xs else None
@@ -142,7 +143,7 @@ def _std(xs):
 
 
 def linreg(points):
-    """МНК: points = [(x, y)]. Возвращает (slope, intercept, r2) или None."""
+    """Least squares: points = [(x, y)]. Returns (slope, intercept, r2) or None."""
     n = len(points)
     if n < 3:
         return None
@@ -162,7 +163,7 @@ FIELDS = ("weight", "bf", "kcal", "protein", "fat", "carbs", "garmin", "steps")
 
 
 def window_stats(log: dict, start: date, days: int = 7) -> dict:
-    """Средние по окну [start, start+days). log: {'YYYY-MM-DD': {field: число}}."""
+    """Averages over the window [start, start+days). log: {'YYYY-MM-DD': {field: number}}."""
     cols = {f: [] for f in FIELDS}
     for i in range(days):
         row = log.get((start + timedelta(days=i)).isoformat())
@@ -178,20 +179,19 @@ def window_stats(log: dict, start: date, days: int = 7) -> dict:
     return out
 
 
-def _ru(text: str) -> str:
-    """Десятичная запятая и типографский минус в текстах для интерфейса."""
-    text = re.sub(r"(?<![\w.])-(?=\d)", "−", text)
-    return re.sub(r"(\d)\.(\d)", r"\1,\2", text)
+def _typo(text: str) -> str:
+    """Typographic minus for negative numbers in UI texts (the decimal point stays)."""
+    return re.sub(r"(?<![\w.])-(?=\d)", "−", text)
 
 
 def _r(x, nd=2):
     return None if x is None else round(x, nd)
 
 
-# --- Анализ цикла ------------------------------------------------------------
+# --- Cycle analysis ----------------------------------------------------------
 
 def cycle_params(cycle: dict, log: dict, profile: dict) -> dict:
-    """Стартовые параметры цикла — аналог таблицы «Параметры»."""
+    """Starting parameters of a cycle — the counterpart of the "Parameters" sheet."""
     start = date.fromisoformat(cycle["start"])
     prev = window_stats(log, start - timedelta(days=7))
     manual_w = cycle.get("start_weight")
@@ -242,7 +242,7 @@ def cycle_params(cycle: dict, log: dict, profile: dict) -> dict:
 
 
 def _week_targets(params: dict, modes: list[str]) -> list[dict]:
-    """Цели по неделям: средний вес недели, цель изменения, калории."""
+    """Weekly targets: weekly average weight, target change, calories."""
     out = []
     t = params["start_weight"]
     for mode in modes:
@@ -254,8 +254,8 @@ def _week_targets(params: dict, modes: list[str]) -> list[dict]:
 
 
 def _plan_line(params: dict, targets: list[dict]) -> list:
-    """Плановый вес на каждый день. Линия проходит через цели недельных средних
-    в серединах недель (день 4 каждой недели) — так план сравним со средними."""
+    """Planned weight for every day. The line passes through the weekly-average targets
+    at mid-week (day 4 of each week), so the plan is comparable with the averages."""
     if params["start_weight"] is None:
         return [None] * CYCLE_DAYS
     line = []
@@ -278,73 +278,73 @@ def _week_achievements(w: dict, params: dict, closed: bool) -> list[dict]:
     mode = w["mode"]
     out = []
     n_w, n_k = w["n_weight"], w["n_kcal"]
-    out.append(_badge("weigh", "Весы", True if n_w >= 6 else (False if closed else None),
-                      f"{n_w} из 7 взвешиваний (нужно 6)"))
-    out.append(_badge("log", "Учёт", True if n_k >= 6 else (False if closed else None),
-                      f"{n_k} из 7 дней с калориями (нужно 6)"))
+    out.append(_badge("weigh", "Weigh-ins", True if n_w >= 6 else (False if closed else None),
+                      f"{n_w} of 7 weigh-ins (need 6)"))
+    out.append(_badge("log", "Logging", True if n_k >= 6 else (False if closed else None),
+                      f"{n_k} of 7 days with calories logged (need 6)"))
 
     tk = w["target_kcal"]
     if w["avg_kcal"] is None or tk is None:
-        ok, detail = (False if closed else None), "нет данных по калориям"
+        ok, detail = (False if closed else None), "no calorie data"
     else:
         hi = tk * (1 + BAND)
         if mode == "cut":
             good = w["avg_kcal"] <= hi
-            detail = f"среднее {w['avg_kcal']:.0f} при цели ≤ {hi:.0f}"
+            detail = f"average {w['avg_kcal']:.0f} vs target ≤ {hi:.0f}"
         else:
             lo = tk * (1 - BAND)
             good = lo <= w["avg_kcal"] <= hi
-            detail = f"среднее {w['avg_kcal']:.0f} при коридоре {lo:.0f}–{hi:.0f}"
+            detail = f"average {w['avg_kcal']:.0f} vs range {lo:.0f}–{hi:.0f}"
         ok = (good and n_k >= 5) if closed else None
-    out.append(_badge("kcal", "Калории", ok, detail))
+    out.append(_badge("kcal", "Calories", ok, detail))
 
     tp = params["protein"]
     if w["avg_protein"] is None or tp is None:
-        ok, detail = (False if closed else None), "нет данных по белку"
+        ok, detail = (False if closed else None), "no protein data"
     else:
         ok = (w["avg_protein"] >= 0.95 * tp and w["n_protein"] >= 5) if closed else None
-        detail = f"среднее {w['avg_protein']:.0f} г при цели {tp:.0f} г"
-    out.append(_badge("protein", "Белок", ok, detail))
+        detail = f"average {w['avg_protein']:.0f} g vs target {tp:.0f} g"
+    out.append(_badge("protein", "Protein", ok, detail))
 
     if w.get("baseline"):
-        ok, detail = None, "точка отсчёта: за прошлую неделю нет данных, сравнение начнётся со следующей"
+        ok, detail = None, "baseline week: no data for the previous week, comparison starts next week"
     elif w["delta"] is None:
-        ok, detail = (False if closed else None), "нужно ≥ 3 взвешиваний на этой и прошлой неделе"
+        ok, detail = (False if closed else None), "need ≥ 3 weigh-ins in both this week and the previous one"
     elif mode == "cut":
         goal = w["goal"]
         good = goal > 0 and -w["delta"] >= 0.5 * goal
         ok = good if closed else None
-        detail = f"{w['delta']:+.2f} кг при цели −{goal:.2f} (зачёт от 50 %)"
+        detail = f"{w['delta']:+.2f} kg vs target −{goal:.2f} (counts from 50%)"
     else:
         tol = 0.005 * (w["avg_weight"] or 0)
         ok = (abs(w["delta"]) <= tol) if closed else None
-        detail = f"{w['delta']:+.2f} кг при коридоре ±{tol:.2f}"
-    out.append(_badge("pace", "Темп" if mode == "cut" else "Стабильность", ok, detail))
+        detail = f"{w['delta']:+.2f} kg vs range ±{tol:.2f}"
+    out.append(_badge("pace", "Pace" if mode == "cut" else "Stable weight", ok, detail))
     return out
 
 
 def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict:
-    """Решение по итогам недели — логика чек-ина из гл. 10."""
+    """Decision at the end of a week — the check-in logic from ch. 10."""
     w = weeks[k]
     if not closed:
-        return {"level": "pending", "text": "Неделя идёт — выводы после её закрытия."}
+        return {"level": "pending", "text": "Week in progress — the verdict comes once it is closed."}
     if w.get("baseline"):
-        return {"level": "nodata", "text": "Точка отсчёта: за неделю до цикла нет взвешиваний, поэтому сравнивать пока не с чем. Выводы — со следующей недели."}
+        return {"level": "nodata", "text": "Baseline week: there are no weigh-ins from the week before the cycle, so there is nothing to compare with yet. Verdicts start next week."}
     if w["delta"] is None or w["avg_weight"] is None:
-        return {"level": "nodata", "text": "Мало взвешиваний для вывода (нужно ≥ 3 в неделю, лучше каждый день)."}
+        return {"level": "nodata", "text": "Too few weigh-ins for a verdict (need ≥ 3 per week, ideally every day)."}
     coef = params["coef"]
     prev_avg = w["avg_weight"] - w["delta"]
     pct = w["delta"] / prev_avg * 100
 
     if w["mode"] == "maint":
         if abs(pct) <= 0.5:
-            return {"level": "good", "text": "Вес стабилен — норма калорий подтверждается."}
+            return {"level": "good", "text": "Weight is stable — maintenance is confirmed."}
         shift = abs(w["delta"]) * coef
         if pct > 0:
             after_cut = k > 0 and weeks[k - 1]["mode"] == "cut"
-            extra = " В первую неделю после дефицита часть прибавки — вода и гликоген." if after_cut else ""
-            return {"level": "warn", "text": f"Вес вырос на {w['delta']:+.2f} кг: норма может быть завышена примерно на {shift:.0f} ккал.{extra}"}
-        return {"level": "warn", "text": f"Вес падает и на поддержании ({w['delta']:+.2f} кг): норма занижена примерно на {shift:.0f} ккал."}
+            extra = " In the first week after a deficit, part of the gain is water and glycogen." if after_cut else ""
+            return {"level": "warn", "text": f"Weight went up ({w['delta']:+.2f} kg): maintenance may be set about {shift:.0f} kcal too high.{extra}"}
+        return {"level": "warn", "text": f"Weight keeps dropping even at maintenance ({w['delta']:+.2f} kg): maintenance is set about {shift:.0f} kcal too low."}
 
     goal = w["goal"]
     ratio = (-w["delta"] / goal) if goal else 0
@@ -355,25 +355,25 @@ def _week_verdict(k: int, weeks: list[dict], params: dict, closed: bool) -> dict
 
     if -pct > RATE_HARD_MAX:
         if first_cut_week:
-            return {"level": "good", "text": f"{w['delta']:+.2f} кг ({pct:+.1f} %) — в первую неделю дефицита уходит много воды. Ничего не менять."}
+            return {"level": "good", "text": f"{w['delta']:+.2f} kg ({pct:+.1f}%) — first-week water: a lot of water is lost in the first week of a deficit. Change nothing."}
         prev_first = k == 1 or (k > 1 and weeks[k - 2]["mode"] != "cut")
         if (prev and prev["mode"] == "cut" and not prev_first and prev["delta"] is not None and prev["avg_weight"]
                 and -prev["delta"] / (prev["avg_weight"] - prev["delta"]) * 100 > RATE_HARD_MAX):
-            return {"level": "warn", "text": f"Вторую неделю подряд быстрее 1 % в неделю ({pct:+.1f} %): растёт риск потери мышц. Стоит добавить калорий."}
-        return {"level": "good", "text": f"{w['delta']:+.2f} кг ({pct:+.1f} %) — быстрее 1 %. Одна неделя не повод менять план, наблюдаем."}
+            return {"level": "warn", "text": f"Too fast: second week in a row above 1% per week ({pct:+.1f}%), so the risk of muscle loss is growing. Consider adding calories."}
+        return {"level": "good", "text": f"{w['delta']:+.2f} kg ({pct:+.1f}%) — faster than 1%. One week is no reason to change the plan; keep watching."}
     if ratio >= 0.5:
-        return {"level": "good", "text": f"{w['delta']:+.2f} кг — это {ratio * 100:.0f} % недельной цели. По плану, ничего не менять."}
+        return {"level": "good", "text": f"{w['delta']:+.2f} kg — {ratio * 100:.0f}% of the weekly target. On plan, change nothing."}
     if not adherent:
         if w["avg_kcal"] is None or tk is None:
-            return {"level": "warn", "text": "Темп ниже 50 % цели, а калории не записаны — сначала наладить учёт."}
-        return {"level": "warn", "text": f"Темп ниже 50 % цели, но средние {w['avg_kcal']:.0f} ккал при цели {tk:.0f} ({(w['avg_kcal'] / tk - 1) * 100:+.0f} %). Это не плато, а соблюдение: сначала вернуться в коридор."}
+            return {"level": "warn", "text": "Pace is below 50% of the target and calories are not logged — fix the logging first."}
+        return {"level": "warn", "text": f"Pace is below 50% of the target, but the average is {w['avg_kcal']:.0f} kcal vs a target of {tk:.0f} ({(w['avg_kcal'] / tk - 1) * 100:+.0f}%). This is not a plateau, it is adherence: get back into the calorie range first."}
     prev_slow = (prev is not None and prev["mode"] == "cut" and prev["delta"] is not None
                  and prev["goal"] and -prev["delta"] < 0.5 * prev["goal"])
     if prev_slow and params["protein"]:
         new5 = plateau_adjust(tk, params["protein"], 5)
         new10 = plateau_adjust(tk, params["protein"], 10)
-        return {"level": "plateau", "text": f"Плато: две недели подряд меньше 50 % цели при соблюдении калорий. Снизить углеводы и жиры на 5 % → {new5:.0f} ккал (если не сработает — 10 % → {new10:.0f}) и/или добавить 5–10 % активности. Белок не трогать. Сначала исключить недосып, стресс, болезнь."}
-    return {"level": "hold", "text": f"{w['delta']:+.2f} кг — меньше 50 % цели, но одна неделя может быть колебанием воды. Ждать следующего чек-ина, план не менять."}
+        return {"level": "plateau", "text": f"Plateau: two weeks in a row below 50% of the target with calories on target. New calories: cut carbs and fat by 5% → {new5:.0f} kcal (if that does not work, by 10% → {new10:.0f}) and/or add 5–10% activity. Leave protein alone. First rule out poor sleep, stress and illness."}
+    return {"level": "hold", "text": f"{w['delta']:+.2f} kg — below 50% of the target, but one slow week can be just water fluctuation. Hold the plan and wait for the next check-in."}
 
 
 def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = None) -> dict:
@@ -385,7 +385,7 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
     targets = _week_targets(params, modes)
     plan = _plan_line(params, targets)
 
-    # --- недели ---
+    # --- weeks ---
     weeks = []
     prev_avg = params["start_weight"] if params["start_weight_source"] in ("auto", "manual") else None
     for k in range(4):
@@ -403,7 +403,7 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
                                          "avg_protein", "avg_fat", "avg_carbs", "avg_garmin", "avg_steps")},
         }
         w["delta_pct"] = delta / prev_avg * 100 if delta is not None else None
-        w["baseline"] = avg is not None and prev_avg is None  # не с чем сравнить: точка отсчёта
+        w["baseline"] = avg is not None and prev_avg is None  # nothing to compare with: baseline week
         weeks.append(w)
         if avg is not None:
             prev_avg = avg
@@ -414,7 +414,7 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
         w["achievements"] = _week_achievements(w, params, closed)
         w["verdict"] = _week_verdict(k, weeks, params, closed)
         w["earned"] = sum(1 for a in w["achievements"] if a["ok"])
-        # бюджет недели: сколько калорий осталось на оставшиеся дни (гл. 10, «Oops, I screwed up»)
+        # weekly budget: calories left for the remaining days (ch. 10, "Oops, I screwed up")
         w["budget"] = None
         if w["current"] and w["target_kcal"]:
             eaten, left_days = 0.0, 0
@@ -430,7 +430,7 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
                            "left_days": left_days,
                            "per_day": round((total - eaten) / left_days) if left_days else None}
 
-    # --- дни ---
+    # --- days ---
     days = []
     prev_weight = None
     for d in range(CYCLE_DAYS):
@@ -460,7 +460,7 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
         if wgt is not None:
             prev_weight = wgt
 
-    # --- тренд, фактическая норма, прогноз ---
+    # --- trend, actual maintenance, forecast ---
     pts = [(i, d["weight"]) for i, d in enumerate(days) if d["weight"] is not None]
     kcals = [d["kcal"] for d in days if d["kcal"] is not None]
     garmins = [d["garmin"] for d in days if d["garmin"] is not None]
@@ -517,9 +517,9 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
                 forecast["fact"] = {"kg_week": _r(-trend["slope_day"] * 7, 2), "weeks": _r(wk, 1),
                                     "date": (now_date + timedelta(days=round(wk * 7))).isoformat()}
     if best and params["target_cut"]:
-        forecast["at_target"] = _r((best - params["target_cut"]) / coef, 2)  # кг/нед, если держать цель
+        forecast["at_target"] = _r((best - params["target_cut"]) / coef, 2)  # kg/week if the deficit target is held
 
-    # --- итоги цикла ---
+    # --- cycle summary ---
     total_goal = sum(t["goal"] for t in targets)
     last_avg = with_avg[-1]["avg_weight"] if with_avg else None
     change = (last_avg - params["start_weight"]) if (last_avg is not None and params["start_weight"]) else None
@@ -533,20 +533,20 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
 
     if total_goal > 0:
         month_ok = change is not None and -change >= 0.75 * total_goal
-        month_detail = (f"{change:+.2f} кг при плане −{total_goal:.2f} (зачёт от 75 %)" if change is not None
-                        else f"план −{total_goal:.2f} кг за цикл")
+        month_detail = (f"{change:+.2f} kg vs plan −{total_goal:.2f} (counts from 75%)" if change is not None
+                        else f"plan −{total_goal:.2f} kg over the cycle")
     else:
         month_ok = change is not None and abs(change) <= 0.01 * params["start_weight"]
-        month_detail = f"{change:+.2f} кг при коридоре ±1 %" if change is not None else "удержать вес в коридоре ±1 %"
+        month_detail = f"{change:+.2f} kg vs range ±1%" if change is not None else "keep weight within ±1%"
     cycle_badges = [
-        _badge("month", "Месяц в плане", (month_ok if all_closed else None), month_detail),
-        _badge("weigh_all", "Каждое утро", fin(n_weights >= 26), f"{n_weights} из 28 взвешиваний (нужно 26)"),
-        _badge("log_all", "Полный учёт", fin(n_kcal >= 26), f"{n_kcal} из 28 дней с калориями (нужно 26)"),
-        _badge("protein_all", "Белок за месяц",
+        _badge("month", "Month on plan", (month_ok if all_closed else None), month_detail),
+        _badge("weigh_all", "Full weigh-ins", fin(n_weights >= 26), f"{n_weights} of 28 weigh-ins (need 26)"),
+        _badge("log_all", "Full logging", fin(n_kcal >= 26), f"{n_kcal} of 28 days with calories logged (need 26)"),
+        _badge("protein_all", "Monthly protein",
                (bool(prots) and params["protein"] is not None and _mean(prots) >= 0.95 * params["protein"]) if all_closed else None,
-               (f"среднее {_mean(prots):.0f} г при цели {params['protein']:.0f} г" if prots and params["protein"] else "нет данных")),
-        _badge("streak", "4 сильные недели", (all(w["earned"] >= 4 for w in weeks) if all_closed else None),
-               f"недель с 4+ ачивками: {sum(1 for w in weeks if w['earned'] >= 4)} из 4"),
+               (f"average {_mean(prots):.0f} g vs target {params['protein']:.0f} g" if prots and params["protein"] else "no data")),
+        _badge("streak", "4 strong weeks", (all(w["earned"] >= 4 for w in weeks) if all_closed else None),
+               f"weeks with 4+ achievements: {sum(1 for w in weeks if w['earned'] >= 4)} of 4"),
     ]
     earned = sum(w["earned"] for w in weeks) + sum(1 for b in cycle_badges if b["ok"])
 
@@ -567,9 +567,9 @@ def analyze_cycle(cycle: dict, log: dict, profile: dict, today: date | None = No
 
     advice = next_cycle_advice(params, tdee, summary, profile, today)
     for item in ([w["verdict"] for w in weeks] + advice):
-        item["text"] = _ru(item["text"])
+        item["text"] = _typo(item["text"])
     for b in [a for w in weeks for a in w["achievements"]] + cycle_badges:
-        b["detail"] = _ru(b["detail"])
+        b["detail"] = _typo(b["detail"])
 
     return {
         "cycle": cycle, "start": start.isoformat(), "end": end.isoformat(), "today": today.isoformat(),
@@ -594,45 +594,45 @@ def predicted_maintenance(profile: dict, weight: float, bf: float | None, today:
 
 
 def next_cycle_advice(params: dict, tdee: dict, summary: dict, profile: dict, today: date) -> list[dict]:
-    """Подсказки к следующему циклу (гл. 6, 9, 11)."""
+    """Tips for the next cycle (ch. 6, 9, 11)."""
     tips = []
     best = tdee.get("best")
     w = summary.get("last_avg") or params.get("start_weight")
     bf = params.get("start_bf")
     if best:
         diff = best - params["maintenance"]
-        note = "" if tdee.get("reliable") else " Данных пока мало — оценка грубая."
+        note = "" if tdee.get("reliable") else " There is little data so far — the estimate is rough."
         if abs(diff) > 100:
-            tips.append({"level": "info", "text": f"Фактическая норма по данным цикла ≈ {best} ккал, в параметрах — {params['maintenance']} ({diff:+.0f}). Для следующего цикла стоит взять {round(best / 10) * 10}.{note}"})
+            tips.append({"level": "info", "text": f"Actual maintenance from this cycle's data ≈ {best} kcal; the cycle is set to {params['maintenance']} ({diff:+.0f}). For the next cycle, consider using {round(best / 10) * 10}.{note}"})
         else:
-            tips.append({"level": "good", "text": f"Норма {params['maintenance']} ккал подтверждается данными (факт ≈ {best}).{note}"})
+            tips.append({"level": "good", "text": f"Maintenance of {params['maintenance']} kcal is confirmed by the data (actual ≈ {best}).{note}"})
     if params["rate_pct"] > RATE_HARD_MAX + 1e-9:
-        tips.append({"level": "warn", "text": f"Темп {params['rate_pct']:g} % в неделю выше максимума книги (1 %). Рекомендуемый коридор — 0,4–0,8 %."})
+        tips.append({"level": "warn", "text": f"A rate of {params['rate_pct']:g}% per week is above the book's maximum (1%). The recommended range is 0.4–0.8%."})
     elif params["rate_pct"] > RATE_MAX + 1e-9:
-        tips.append({"level": "info", "text": f"Темп {params['rate_pct']:g} % — у верхней границы: книга рекомендует 0,4–0,8 %, а 1 % называет абсолютным максимумом."})
+        tips.append({"level": "info", "text": f"A rate of {params['rate_pct']:g}% is near the upper limit: the book recommends 0.4–0.8% and calls 1% the absolute maximum."})
     elif 0 < params["rate_pct"] < RATE_MIN - 1e-9:
-        tips.append({"level": "info", "text": f"Темп {params['rate_pct']:g} % ниже 0,4 %: такой дефицит может не выйти из «коридора поддержания», и вес не сдвинется."})
+        tips.append({"level": "info", "text": f"A rate of {params['rate_pct']:g}% is below 0.4%: such a deficit may stay inside the \"maintenance range\", and weight will not move."})
     if w:
         pred = predicted_maintenance(profile, w, bf, today)
         ref = pred.get("muller") or pred.get("hb")
         cur = best or params["maintenance"]
         lbm = params.get("lbm")
         if ref and cur < 0.75 * ref:
-            tips.append({"level": "warn", "text": f"Норма {cur} ккал — меньше 75 % расчётной ({ref}). По книге в такой ситуации дефицит не начинают: сначала реверс-диета."})
+            tips.append({"level": "warn", "text": f"Maintenance of {cur} kcal is less than 75% of the predicted value ({ref}). According to the book, you do not start a deficit in this situation: reverse diet first."})
         elif lbm and cur < 25 * lbm:
-            tips.append({"level": "warn", "text": f"Норма {cur} ккал ниже 25 ккал на кг LBM ({25 * lbm:.0f}). Запаса для дефицита почти нет — лучше реверс-диета."})
+            tips.append({"level": "warn", "text": f"Maintenance of {cur} kcal is below 25 kcal per kg of LBM ({25 * lbm:.0f}). There is almost no room for a deficit — a reverse diet is the better choice."})
         if profile.get("birth_year"):
             lo, hi = protein_range(pred["age"], deficit=True)
             if params["protein_per_lbm"] < lo - 1e-9:
-                tips.append({"level": "info", "text": f"Белок {params['protein_per_lbm']:g} г/кг LBM ниже диапазона книги для возраста {pred['age']} в дефиците: {lo:g}–{hi:g} г/кг LBM."})
+                tips.append({"level": "info", "text": f"Protein at {params['protein_per_lbm']:g} g/kg LBM is below the book's range for age {pred['age']} in a deficit: {lo:g}–{hi:g} g/kg LBM."})
     return tips
 
 
 def suggest_cycle(log: dict, cycles: list[dict], profile: dict, today: date) -> dict:
-    """Параметры по умолчанию для нового цикла."""
+    """Default parameters for a new cycle."""
     last = max(cycles, key=lambda c: c["start"]) if cycles else None
-    start = today - timedelta(days=today.weekday())  # понедельник текущей недели
-    if today.weekday() >= 3:  # с четверга — уже следующий понедельник
+    start = today - timedelta(days=today.weekday())  # Monday of the current week
+    if today.weekday() >= 3:  # from Thursday on — the next Monday
         start += timedelta(days=7)
     if last:
         nxt = date.fromisoformat(last["start"]) + timedelta(days=CYCLE_DAYS)
@@ -643,7 +643,7 @@ def suggest_cycle(log: dict, cycles: list[dict], profile: dict, today: date) -> 
     prev = window_stats(log, start - timedelta(days=7))
     w = prev["avg_weight"] if prev["n_weight"] >= 3 else None
     bf = prev["avg_bf"] if prev["n_bf"] >= 3 else None
-    # последнее известное значение годится как стартовое, только если оно свежее (≤ 14 дней)
+    # the last known value is usable as a starting value only if it is recent (≤ 14 days)
     last_w = last_bf = None
     fresh_from = (start - timedelta(days=14)).isoformat()
     for d in sorted(log, reverse=True):
@@ -655,7 +655,7 @@ def suggest_cycle(log: dict, cycles: list[dict], profile: dict, today: date) -> 
             last_bf = log[d]["bf"]
         if last_w is not None and last_bf is not None:
             break
-    any_w = any_bf = None  # для оценки нормы по формулам подойдёт и давнее значение
+    any_w = any_bf = None  # an old value is good enough for estimating maintenance from the formulas
     for d in sorted(log, reverse=True):
         if any_w is None and log[d].get("weight") is not None:
             any_w = log[d]["weight"]
@@ -668,13 +668,13 @@ def suggest_cycle(log: dict, cycles: list[dict], profile: dict, today: date) -> 
         a = analyze_cycle(last, log, profile, today)
         gap = (start - date.fromisoformat(a["end"])).days
         if a["tdee"]["best"] and gap <= 21:
-            options.append({"id": "fact", "label": "Факт прошлого цикла", "kcal": round(a["tdee"]["best"] / 10) * 10})
-        options.append({"id": "prev", "label": "Норма прошлого цикла", "kcal": a["params"]["maintenance"]})
+            options.append({"id": "fact", "label": "Actual, last cycle", "kcal": round(a["tdee"]["best"] / 10) * 10})
+        options.append({"id": "prev", "label": "Previous cycle setting", "kcal": a["params"]["maintenance"]})
     pred = predicted_maintenance(profile, w or any_w, bf or any_bf, today) if (w or any_w) else {}
     if pred.get("muller"):
-        options.append({"id": "muller", "label": "Мюллер × активность", "kcal": round(pred["muller"] / 10) * 10})
+        options.append({"id": "muller", "label": "Müller × activity", "kcal": round(pred["muller"] / 10) * 10})
     if pred.get("hb"):
-        options.append({"id": "hb", "label": "Харрис — Бенедикт × активность", "kcal": round(pred["hb"] / 10) * 10})
+        options.append({"id": "hb", "label": "Harris–Benedict × activity", "kcal": round(pred["hb"] / 10) * 10})
     age = pred.get("age") or 35
     return {
         "start": start.isoformat(), "auto_weight": _r(w, 2), "auto_bf": _r(bf, 1),
@@ -692,7 +692,7 @@ def suggest_cycle(log: dict, cycles: list[dict], profile: dict, today: date) -> 
 
 
 def calculator(inp: dict) -> dict:
-    """Стартовые расчёты — аналог листа «Расчеты» (гл. 6 и 8)."""
+    """Starting calculations — the counterpart of the "Calculations" sheet (ch. 6 and 8)."""
     sex = inp.get("sex") or "m"
     w = float(inp["weight"])
     h = float(inp.get("height") or 0)
