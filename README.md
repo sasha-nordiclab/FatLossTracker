@@ -138,3 +138,7 @@ and a daily table, Russian column headers); the Numbers file is only read.
 The tracker is a logging tool, not medical advice. With a medical condition, pregnancy or an
 eating disorder, discuss your diet plan with a doctor. "Fat Loss Forever" belongs to its authors;
 this project uses only the formulas and calculation rules, and contains no text from the book.
+
+## License
+
+The code is released under the [MIT License](LICENSE).
