@@ -183,6 +183,18 @@ table.plain tbody tr { cursor: pointer; } table.plain tbody tr:hover { backgroun
 .welcome h2 { font-size: 20px; margin-bottom: 8px; }
 .welcome p { margin: 8px 0; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 50; }
+
+/* help popovers */
+.q { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 5px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; background: var(--surface); color: var(--ink-2); font-size: 10px; font-weight: 700; line-height: 1; cursor: help; vertical-align: 1px; flex: none; }
+.q:hover, .q[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+[data-help]:not(.q):not(.badge) { cursor: help; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.badge[data-help] { cursor: help; }
+.pop { position: fixed; z-index: 60; width: 310px; max-width: calc(100% - 16px); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; box-shadow: 0 8px 28px rgba(0,0,0,.22), 0 0 0 1px rgba(128,128,128,.25); }
+.pop b { display: block; font-size: 13px; margin-bottom: 4px; }
+.pop p { margin: 0 0 6px; } .pop p:last-child { margin-bottom: 0; }
+.pop .x { color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 6px; }
+.gloss { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 28px; margin: 10px 0 0; font-size: 13px; }
+.gloss dt { font-weight: 600; } .gloss dd { margin: 2px 0 0; color: var(--ink-2); }
 </style>
 </head>
 <body>
@@ -253,6 +265,121 @@ async function api(path, body) {
 
 const S = { state: null, id: null, A: null, view: "cycle" };
 
+/* ---------- help: plain-language explanations ---------- */
+// key: [title, text]; "\n" starts a new paragraph
+const HELP = {
+  maintenance: ["Maintenance calories", "How many calories you burn on an average day. Eating this much keeps your weight stable.\nAt first the app estimates it with formulas; after a couple of weeks it works it out from your own data, which is more accurate."],
+  deficit: ["Daily deficit", "How much less than maintenance you eat per day.\nDeficit = planned loss in kg per week × the energy cost of 1 kg. Example: 0.5 kg/week × 834 ≈ 417 kcal a day."],
+  target_cut: ["Deficit target", "Your daily calorie goal in a deficit week: maintenance minus the deficit.\nAnything within ±5% of it counts as on target."],
+  target_kcal: ["This week's calorie target", "Deficit week: maintenance minus the deficit. Maintenance week: your maintenance calories.\nThe small line shows what is left of the week's budget, or your average so far. Within ±5% counts as on target."],
+  rate: ["Rate of loss", "How fast your weight goes down.\nThe plan is set as a percent of body weight per week: the book recommends 0.4–0.8% and treats 1% as the ceiling. Slower is easier to stick to and protects muscle.\n“Actual” is the slope of the trend line through this cycle's weigh-ins."],
+  coef: ["Energy cost of 1 kg per week", "The daily deficit it takes to lose 1 kg a week.\nA kilogram of fat stores far more energy than a kilogram of lean tissue, so the number depends on what you lose: 740 / 834 / 930 / 1024 kcal when fat is 60 / 70 / 80 / 90% of the loss.\nThe app suggests a value from your body fat %. If unsure, keep it."],
+  avg_weight: ["Weekly average weight", "The average of the week's morning weigh-ins.\nWeight swings by 1–2% from day to day because of water, salt and food volume, so only weekly averages are compared. At least 3 weigh-ins are needed for an average."],
+  protein: ["Protein target", "Grams of protein per day. It is set per kg of lean body mass (LBM) and is higher in a deficit and with age, to protect muscle.\nWithout a body fat % the app uses 2 g per kg of body weight."],
+  lbm: ["LBM — lean body mass", "Your weight minus fat: muscle, bone, organs and water.\nLBM = weight × (1 − body fat %). The protein target is set from it."],
+  bf: ["Body fat %", "Optional. From smart scales, a caliper or a scan. Home scales are imprecise, so treat it as a rough guide.\nIt is used for LBM, the protein target and the Müller formula."],
+  c_weight: ["Daily weight", "Weigh yourself every morning under the same conditions: after the bathroom, before eating or drinking.\nOne number means little — the weekly average is what counts."],
+  delta: ["Δ — change", "Change from the previous weigh-in. Daily jumps of ±0.5–1 kg are normal water shifts, not fat."],
+  c_kcal: ["Calories eaten", "Total calories for the day.\nGreen: on target (up to +5%). Yellow: above target but still below maintenance. Red: above maintenance."],
+  macros: ["P / F / C", "Protein, fat and carbs in grams. Only protein has a target — its cell turns red when you are clearly below it. Fat and carbs are optional to log."],
+  garmin: ["Garmin (watch calories)", "Total calories burned that day according to your watch. Optional.\nThe app compares it with your actual maintenance and shows by how much the watch over- or underestimates."],
+  steps: ["Steps", "Steps for the day. Optional — useful for spotting why one week went differently from another."],
+  c_plan: ["Planned weight", "Where the plan puts your weight on each day. The line passes through every week's target average, so compare it with weekly averages, not with single days."],
+  note: ["Note", "Anything that explains the numbers: poor sleep, illness, travel, salty food, alcohol. It helps tell a real plateau from a false one."],
+  mode_cut: ["Deficit week", "You eat below maintenance and the weekly average should drop by the weekly goal."],
+  mode_maint: ["Maintenance week (diet break)", "You eat at maintenance and weight should hold within ±0.5%.\nBreaks make a long diet easier to stick to. They are part of the plan, not a failure."],
+  structure: ["Month structure", "Which of the four weeks are deficit weeks and which are maintenance weeks (diet breaks).\nThe book suggests 2–4 deficit weeks followed by 1–2 at maintenance."],
+  week_goal: ["Weekly goal", "How much this week's average should change compared with last week's average."],
+  sigma: ["σ — day-to-day spread", "How much your weight bounced around within the week (standard deviation). 0.3–0.6 kg is typical.\nA big spread means the weekly average is less certain."],
+  budget: ["Week budget", "Calories are balanced over the week, not day by day. The budget is 7 × the daily target.\nIf you ate more on one day, the remaining days shrink a little — no need to “punish” yourself the next day."],
+  verdict: ["Weekly verdict", "What the week's result means under the book's rules and what to do next: on plan, first-week water loss, too fast, one slow week (hold the plan), not a plateau but adherence, or a real plateau with new calories.\nIt appears once the week is complete."],
+  achievements: ["Achievements", "Five badges per week — Weigh-ins, Logging, Calories, Protein and Pace (Stable weight in maintenance weeks) — 25 per cycle.\nThey reward the process: showing up and logging, not just the number on the scale."],
+  b_weigh: ["Weigh-ins", "Earned with at least 6 weigh-ins in the week."],
+  b_log: ["Logging", "Earned when calories are logged on at least 6 days of the week."],
+  b_kcal: ["Calories", "Deficit week: average calories no more than 5% above the target.\nMaintenance week: average within ±5% of maintenance."],
+  b_protein: ["Protein", "Earned when average protein is at least 95% of the target."],
+  b_pace: ["Pace / Stable weight", "Deficit week: the weekly average dropped by at least 50% of the weekly goal.\nMaintenance week: the average stayed within ±0.5%."],
+  b_month: ["Month on plan", "Earned when the total change over the cycle is at least 75% of the plan."],
+  b_weigh_all: ["Full weigh-ins", "Earned with at least 26 weigh-ins out of 28 days."],
+  b_log_all: ["Full logging", "Earned when calories are logged on at least 26 days out of 28."],
+  b_protein_all: ["Monthly protein", "Earned when average protein over the whole cycle is at least 95% of the target."],
+  b_streak: ["4 strong weeks", "Earned when every one of the four weeks collected 4 or more badges."],
+  month: ["Month summary", "Five badges for the whole cycle: the result against the plan, completeness of weigh-ins and logging, protein, and four strong weeks.\nThey are decided when the cycle ends."],
+  chart: ["How to read the chart", "Blue dots — daily weigh-ins.\nBlack bars — weekly averages, the numbers that matter.\nGreen line — the plan.\nOrange line — the trend through your weigh-ins; the faded part extends it to the end of the cycle."],
+  trend: ["Trend", "A straight line fitted through all weigh-ins of the cycle. Its slope is your actual rate of loss.\nR² (0 to 1) shows how closely the points follow a line. Low values are normal early in a cycle or when weight is noisy."],
+  tdee: ["Actual maintenance", "Your real maintenance worked out from your own data: average calories eaten plus the deficit that explains the weight change.\nIt needs about 10 days with both weight and calories. It beats any formula and is offered for your next cycle."],
+  end_forecast: ["W4 average weight", "Where the last week's average should land according to the plan, and where it is heading if the current trend continues."],
+  at_target: ["If you hold the target", "The rate you would get by actually eating the target calories, given your actual maintenance."],
+  goal: ["Goal", "Your goal weight from Settings, how far away it is, and the dates you would reach it at the planned rate and at your actual rate."],
+  adjust: ["Adjustment calculator", "Type the rate you want and see the daily calories that would produce it, based on your actual maintenance."],
+  start: ["Cycle start", "A cycle lasts 28 days. Starting on a Monday keeps its weeks aligned with the calendar."],
+  start_weight: ["Starting weight", "The baseline the first week is compared with.\nLeave it empty and the app uses the average of the 7 days before the start. For a very first cycle enter this morning's weight."],
+  activity: ["Activity level", "A multiplier applied to your resting metabolism (BMR) to estimate maintenance. Most people who train regularly are “Moderate”.\nIf unsure, pick the lower one — the app corrects maintenance from real data after the first weeks."],
+  carb_share: ["Carb share", "After protein is set, the remaining calories are split between carbs and fat. 60% means 60% of the remainder goes to carbs.\nThis is pure preference — total calories and protein are what matter."],
+  bmr: ["BMR", "Basal metabolic rate: the calories your body burns at complete rest.\nMüller uses body composition and is preferred when body fat % is known; Harris–Benedict uses weight, height and age."],
+  refeed: ["Refeed", "One or two higher-carb days at maintenance inside a deficit week. The other days go slightly lower, so the weekly deficit stays the same."],
+  threshold: ["Deficit threshold", "If maintenance is already very low (below 25 kcal per kg LBM), the book advises raising calories gradually first — a reverse diet — instead of cutting further."],
+  goal_bf: ["Goal body fat %", "If set, the calculator estimates how much total weight you need to lose to get there."],
+  h_structure: ["Structure", "The four weeks of the cycle: D — deficit week, M — maintenance week."],
+  h_start: ["Start, kg", "The starting weight of the cycle (usually the average of the week before it)."],
+  h_w4: ["W4, kg", "The average weight of the cycle's last week with data."],
+  h_change: ["Change, kg", "How much the weekly average changed from the start of the cycle to its last week."],
+  h_plan: ["Plan, kg", "The change the cycle was planned to deliver."],
+  h_trend: ["Trend, kg/wk", "The actual rate over the cycle: the slope of the line through all its weigh-ins."],
+  h_avgkcal: ["Avg kcal", "Average calories eaten per day over the cycle."],
+  h_target: ["Target kcal", "The daily calorie target in the cycle's deficit weeks."],
+  h_maint_set: ["Maint. set", "The maintenance calories you entered for that cycle."],
+  h_weighins: ["Weigh-ins", "Days with a weigh-in out of 28."],
+};
+const GLOSSARY = ["maintenance", "deficit", "target_cut", "rate", "coef", "avg_weight", "protein", "lbm", "bf", "mode_cut", "mode_maint", "budget", "trend", "tdee", "verdict", "achievements", "sigma", "bmr", "refeed", "carb_share"];
+const q = key => `<button type="button" class="q" data-help="${key}" aria-label="What is this?">?</button>`;
+
+let popEl = null, popFor = null, popPinned = false, popTimer = null;
+function closeHelp() {
+  clearTimeout(popTimer);
+  if (popEl) popEl.remove();
+  if (popFor) popFor.removeAttribute("aria-expanded");
+  popEl = popFor = null; popPinned = false;
+}
+function openHelp(el, pinned) {
+  const h = HELP[el.dataset.help]; if (!h) return;
+  if (popFor === el) { popPinned = popPinned || pinned; return; }
+  closeHelp();
+  // inside a modal dialog the popover must live in the dialog, otherwise it ends up underneath it
+  const host = el.closest("dialog") || document.body;
+  popEl = document.createElement("div"); popEl.className = "pop"; popEl.setAttribute("role", "tooltip");
+  popEl.innerHTML = `<b>${esc(h[0])}</b>` + h[1].split("\n").map(t => `<p>${esc(t)}</p>`).join("") + (el.dataset.helpExtra ? `<p class="x">${esc(el.dataset.helpExtra)}</p>` : "");
+  host.append(popEl);
+  const r = el.getBoundingClientRect();
+  const c = host === document.body ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight } : host.getBoundingClientRect();
+  const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+  const left = Math.min(Math.max(r.left - c.left + r.width / 2 - pw / 2, 8), Math.max(c.width - pw - 8, 8));
+  let top = r.bottom - c.top + 6;
+  if (top + ph > c.height - 8 && r.top - c.top - ph - 6 > 8) top = r.top - c.top - ph - 6;
+  popEl.style.left = left + "px"; popEl.style.top = top + "px";
+  popFor = el; popPinned = pinned; el.setAttribute("aria-expanded", "true");
+}
+document.addEventListener("click", e => {
+  if (popFor && !popFor.isConnected) closeHelp();
+  const el = e.target.closest("[data-help]");
+  if (el) { e.preventDefault(); if (popFor === el && popPinned) closeHelp(); else openHelp(el, true); }
+  else if (!e.target.closest(".pop")) closeHelp();
+});
+document.addEventListener("mouseover", e => {
+  if (popFor && !popFor.isConnected) closeHelp();
+  const el = e.target.closest("[data-help]"); if (!el || popPinned || popFor === el) return;
+  clearTimeout(popTimer); popTimer = setTimeout(() => { if (el.isConnected) openHelp(el, false); }, 300);
+});
+document.addEventListener("mouseout", e => {
+  const el = e.target.closest("[data-help]"); if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
+  clearTimeout(popTimer); if (!popPinned && popFor === el) closeHelp();
+});
+document.addEventListener("focusin", e => { const el = e.target.closest && e.target.closest("[data-help]"); if (el && !popPinned) openHelp(el, false); });
+document.addEventListener("focusout", e => { const el = e.target.closest && e.target.closest("[data-help]"); if (el && !popPinned && popFor === el) closeHelp(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && popEl) { e.preventDefault(); closeHelp(); } }, true);
+window.addEventListener("scroll", e => { if (popEl && !(e.target instanceof Element && e.target.closest(".pop"))) closeHelp(); }, true);
+
+
 /* ---------- navigation ---------- */
 $$("nav.tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
 function show(view) {
@@ -316,10 +443,11 @@ function renderWelcome(body) {
       <div class="field"><label for="w_sex">Sex</label><select id="w_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>male</option><option value="f" ${p.sex === "f" ? "selected" : ""}>female</option></select></div>
       <div class="field"><label for="w_birth_year">Birth year</label><input id="w_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}" placeholder="e.g. 1990"></div>
       <div class="field"><label for="w_height">Height, cm</label><input id="w_height" inputmode="decimal" value="${p.height ?? ""}"></div>
-      <div class="field" style="grid-column:1/-1"><label for="w_activity">Activity</label><select id="w_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
+      <div class="field" style="grid-column:1/-1"><label for="w_activity">Activity${q("activity")}</label><select id="w_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
     </div>` : ""}
     <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="w_go">${need ? "Save and create the first cycle" : "Create the first cycle"}</button><span class="err" id="w_err"></span></div>
-    <p class="small muted" style="margin-top:14px">Already used the tracker on another Mac? Restore a backup on the Settings tab. All data is stored only on this computer.</p>
+    <p class="small muted" style="margin-top:14px">Not sure what a term means? Hover over or click the ${q("maintenance")} next to it, or any dotted word. The full list is in Settings → Glossary.</p>
+    <p class="small muted" style="margin-top:6px">Already used the tracker on another Mac? Restore a backup on the Settings tab. All data is stored only on this computer.</p>
   </div>`;
   $("#w_go").onclick = async () => {
     try {
@@ -336,9 +464,9 @@ function renderWelcome(body) {
 
 /* ---------- cycle screen ---------- */
 const COLS = [
-  { f: "weight", t: "Weight", d: 2 }, { f: "bf", t: "BF %", d: 1 }, { f: "kcal", t: "kcal", d: 0 },
-  { f: "protein", t: "P", d: 0 }, { f: "fat", t: "F", d: 0 }, { f: "carbs", t: "C", d: 0 },
-  { f: "garmin", t: "Garmin", d: 0 }, { f: "steps", t: "Steps", d: 0 },
+  { f: "weight", t: "Weight", d: 2, h: "c_weight" }, { f: "bf", t: "BF %", d: 1, h: "bf" }, { f: "kcal", t: "kcal", d: 0, h: "c_kcal" },
+  { f: "protein", t: "P", d: 0, h: "macros" }, { f: "fat", t: "F", d: 0, h: "macros" }, { f: "carbs", t: "C", d: 0, h: "macros" },
+  { f: "garmin", t: "Garmin", d: 0, h: "garmin" }, { f: "steps", t: "Steps", d: 0, h: "steps" },
 ];
 function fmtInput(v, d) { if (v === null || v === undefined) return ""; return String(Number(v.toFixed(d))); }
 
@@ -351,7 +479,7 @@ function buildCycle() {
       <div class="col">
         <div class="card tablewrap">
           <table class="days" id="days">
-            <thead><tr><th></th><th class="l">Date</th>${COLS.slice(0, 2).map(c => `<th>${c.t}</th>`).join("")}<th title="Change vs previous weigh-in">Δ</th>${COLS.slice(2).map(c => `<th>${c.t}</th>`).join("")}<th title="Planned weight">Plan</th><th class="l">Note</th></tr></thead>
+            <thead><tr><th></th><th class="l">Date</th>${COLS.slice(0, 2).map(c => `<th data-help="${c.h}">${c.t}</th>`).join("")}<th data-help="delta">Δ</th>${COLS.slice(2).map(c => `<th data-help="${c.h}">${c.t}</th>`).join("")}<th data-help="c_plan">Plan</th><th class="l" data-help="note">Note</th></tr></thead>
             <tbody></tbody><tfoot></tfoot>
           </table>
           <div class="tablenote">
@@ -359,11 +487,12 @@ function buildCycle() {
             <span><span class="sw" style="background:var(--warn-bg)"></span>kcal above target but below maintenance</span>
             <span><span class="sw" style="background:var(--bad-bg)"></span>kcal above maintenance / protein below target</span>
             <span>Enter and ↑↓ move between rows</span>
+            <span>Dotted words and ${q("c_weight")} open an explanation</span>
           </div>
         </div>
       </div>
       <div class="col">
-        <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Weight: actual, plan and trend</h2><span class="muted small" id="chartSub"></span></div><div class="legend" id="legend"></div><div class="chart" id="chart"></div></div>
+        <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Weight: actual, plan and trend${q("chart")}</h2><span class="muted small" id="chartSub"></span></div><div class="legend" id="legend"></div><div class="chart" id="chart"></div></div>
         <div class="weeks" id="weeks"></div>
         <div class="card" id="cyclebadges"></div>
         <div class="card" id="forecast"></div>
@@ -417,24 +546,24 @@ function refreshCycle() {
   const b = cur && cur.budget;
   const tr = A.trend;
   $("#tiles").innerHTML = `
-    <div class="card tile"><div class="label">Average weight${lastW ? ", week " + lastW.index : ""}</div>
+    <div class="card tile"><div class="label">Average weight${lastW ? ", week " + lastW.index : ""}${q("avg_weight")}</div>
       <div class="value">${lastW ? n(lastW.avg_weight, 2) : "—"} <small>kg</small></div>
       <div class="sub">${sm.change !== null ? `<span class="${sm.change < 0 ? "down" : sm.change > 0 ? "up" : ""}">${signed(sm.change)} kg</span> since cycle start` : "need ≥ 3 weigh-ins per week"}</div></div>
-    <div class="card tile"><div class="label">Calories, week ${kW.index} (${MODE[kW.mode]})</div>
+    <div class="card tile"><div class="label">Calories, week ${kW.index} (${MODE[kW.mode]})${q("target_kcal")}</div>
       <div class="value">${n(kW.target_kcal)} <small>kcal/day</small></div>
       <div class="sub">${b && b.left_days ? `${n(b.left)} left for ${cnt(b.left_days, "day")} ≈ <b>${n(b.per_day)}</b>/day` : (kW.avg_kcal !== null ? `week average ${n(kW.avg_kcal)}` : `±5% band: ${n(kW.target_kcal * 0.95)}–${n(kW.target_kcal * 1.05)}`)}</div></div>
-    <div class="card tile"><div class="label">Protein</div>
+    <div class="card tile"><div class="label">Protein${q("protein")}</div>
       <div class="value">${n(P.protein)} <small>g/day</small></div>
-      <div class="sub">${P.lbm ? `${n(P.protein_per_lbm, 1)} g × ${n(P.lbm, 1)} kg LBM` : "2 g per kg of body weight (no BF %)"}</div></div>
-    <div class="card tile"><div class="label">Rate, kg per week</div>
+      <div class="sub">${P.lbm ? `${n(P.protein_per_lbm, 1)} g × ${n(P.lbm, 1)} kg <span data-help="lbm">LBM</span>` : "2 g per kg of body weight (no BF %)"}</div></div>
+    <div class="card tile"><div class="label">Rate, kg per week${q("rate")}</div>
       <div class="value">${tr ? signed(tr.kg_week) : "—"} <small>actual</small></div>
       <div class="sub">plan −${n(P.kg_week, 2)} (${n(P.rate_pct, 1)}%)${tr ? ` · actual ${signed(tr.pct_week)}%` : " · trend after 10 days"}</div></div>
-    <div class="card tile"><div class="label">Cycle achievements</div>
+    <div class="card tile"><div class="label">Cycle achievements${q("achievements")}</div>
       <div class="value">${sm.earned} <small>of ${sm.possible}</small></div>
       <div class="sub">${A.weeks.map(w => `W${w.index}: ${w.earned}/5`).join(" · ")}</div></div>`;
 
   const src = { auto: "previous week's average", manual: "set manually", first_days: "from the first days of the cycle", none: "not set" }[P.start_weight_source];
-  $("#paramline").innerHTML = `Start <b>${n(P.start_weight, 2)} kg</b> (${src}) · body fat <b>${P.start_bf !== null ? n(P.start_bf, 1) + "%" : "—"}</b> · maintenance <b>${n(P.maintenance)} kcal</b> · deficit <b>${n(P.deficit)}</b> = ${n(P.kg_week, 2)} kg × ${n(P.coef)} · deficit target <b>${n(P.target_cut)} kcal</b> · structure: ${A.weeks.map(w => MODE[w.mode]).join(" → ")}`;
+  $("#paramline").innerHTML = `<span data-help="start_weight">Start</span> <b>${n(P.start_weight, 2)} kg</b> (${src}) · <span data-help="bf">body fat</span> <b>${P.start_bf !== null ? n(P.start_bf, 1) + "%" : "—"}</b> · <span data-help="maintenance">maintenance</span> <b>${n(P.maintenance)} kcal</b> · <span data-help="deficit">deficit</span> <b>${n(P.deficit)}</b> = ${n(P.kg_week, 2)} kg × <span data-help="coef">${n(P.coef)}</span> · <span data-help="target_cut">deficit target</span> <b>${n(P.target_cut)} kcal</b> · <span data-help="structure">structure</span>: ${A.weeks.map(w => MODE[w.mode]).join(" → ")}`;
 
   // table: update only the computed cells and highlighting, leave the input fields alone
   const active = document.activeElement;
@@ -463,27 +592,27 @@ function refreshCycle() {
 function badgeHtml(a) {
   const cls = a.ok === true ? "yes" : a.ok === false ? "no" : "";
   const mark = a.ok === true ? "✓" : a.ok === false ? "✕" : "·";
-  return `<span class="badge ${cls}" title="${esc(a.detail)}"><i>${mark}</i>${esc(a.title)}</span>`;
+  return `<span class="badge ${cls}" data-help="b_${a.id}" data-help-extra="${esc(a.detail)}" tabindex="0"><i>${mark}</i>${esc(a.title)}</span>`;
 }
 function renderWeeks() {
   const A = S.A;
   $("#weeks").innerHTML = A.weeks.map(w => {
     const dl = w.delta === null ? "" : `<span class="${w.delta < 0 ? "down" : w.delta > 0 ? "up" : ""}">${signed(w.delta)} kg</span>`;
-    const goal = w.mode === "cut" ? `target −${n(w.goal, 2)}` : "target: hold";
+    const goal = `<span data-help="week_goal">${w.mode === "cut" ? `target −${n(w.goal, 2)}` : "target: hold"}</span>`;
     const b = w.budget;
     return `<div class="card week ${w.current ? "current" : ""}">
-      <div class="head"><b>W${w.index}</b><span class="muted small">${MODE[w.mode]} · ${dm(w.start)} – ${dm(w.end)}</span><span class="score">${w.closed ? "" : (w.current ? "in progress · " : "")}${w.earned}/5</span></div>
-      <div class="avg"><span class="v num">${w.avg_weight === null ? "—" : n(w.avg_weight, 2)}</span><span>${dl}</span><span class="muted small">${goal}${w.std_weight !== null ? ` · σ ${n(w.std_weight, 2)}` : ""}</span></div>
+      <div class="head"><b>W${w.index}</b><span class="muted small"><span data-help="mode_${w.mode}">${MODE[w.mode]}</span> · ${dm(w.start)} – ${dm(w.end)}</span><span class="score">${w.closed ? "" : (w.current ? "in progress · " : "")}<span data-help="achievements">${w.earned}/5</span></span></div>
+      <div class="avg"><span class="v num">${w.avg_weight === null ? "—" : n(w.avg_weight, 2)}</span><span>${dl}</span><span class="muted small">${goal}${w.std_weight !== null ? ` · <span data-help="sigma">σ ${n(w.std_weight, 2)}</span>` : ""}</span></div>
       <div class="facts num">kcal ${n(w.avg_kcal)} / ${n(w.target_kcal)} · protein ${n(w.avg_protein)} g${w.avg_bf !== null ? ` · BF ${n(w.avg_bf, 1)}%` : ""}${w.avg_steps !== null ? ` · steps ${n(w.avg_steps)}` : ""}</div>
-      ${b && b.left_days ? `<div class="budget">Week budget: ${n(b.eaten)} of ${n(b.total)} eaten · <b>${n(b.left)}</b> left for ${cnt(b.left_days, "day")} ≈ <b>${n(b.per_day)}</b> kcal/day</div>` : ""}
+      ${b && b.left_days ? `<div class="budget"><span data-help="budget">Week budget</span>: ${n(b.eaten)} of ${n(b.total)} eaten · <b>${n(b.left)}</b> left for ${cnt(b.left_days, "day")} ≈ <b>${n(b.per_day)}</b> kcal/day</div>` : ""}
       <div class="badges">${w.achievements.map(badgeHtml).join("")}</div>
-      <div class="verdict ${w.verdict.level}">${esc(w.verdict.text)}</div>
+      <div class="verdict ${w.verdict.level}">${esc(w.verdict.text)}${q("verdict")}</div>
     </div>`;
   }).join("");
 }
 function renderBadges() {
   const A = S.A;
-  $("#cyclebadges").innerHTML = `<div class="cyclebadges"><h2 style="margin-right:6px">Month summary</h2>${A.badges.map(badgeHtml).join("")}<span class="spacer"></span><span class="muted small">hover over an achievement to see its condition</span></div>`;
+  $("#cyclebadges").innerHTML = `<div class="cyclebadges"><h2 style="margin-right:6px">Month summary${q("month")}</h2>${A.badges.map(badgeHtml).join("")}<span class="spacer"></span><span class="muted small">hover over or click a badge to see its rule</span></div>`;
 }
 
 function renderForecast() {
@@ -506,9 +635,10 @@ function renderForecast() {
     rows.push(["Goal", g]);
   } else rows.push(["Goal", `<span class="muted">goal weight not set — add it in Settings to get a date forecast</span>`]);
   const base = T.best || P.maintenance;
+  const HK = { "Trend": "trend", "Actual maintenance": "tdee", "Garmin": "garmin", "W4 average weight": "end_forecast", "If you hold the target": "at_target", "Goal": "goal" };
   $("#forecast").innerHTML = `<h2 style="margin-bottom:10px">Forecast &amp; analysis</h2>
-    <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}
-      <dt>Adjustment calculator</dt><dd><span class="inline">I want <input id="wantRate" inputmode="decimal" value="${(P.kg_week ?? 0.5).toFixed(2)}" aria-label="Desired rate, kg per week"> kg/week →</span> <b id="wantOut"></b></dd>
+    <dl class="kv">${rows.map(r => `<dt${HK[r[0]] ? ` data-help="${HK[r[0]]}"` : ""}>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}
+      <dt data-help="adjust">Adjustment calculator</dt><dd><span class="inline">I want <input id="wantRate" inputmode="decimal" value="${(P.kg_week ?? 0.5).toFixed(2)}" aria-label="Desired rate, kg per week"> kg/week →</span> <b id="wantOut"></b></dd>
     </dl>
     ${A.advice.length ? `<ul class="tips">${A.advice.map(t => `<li class="${t.level}">${esc(t.text)}</li>`).join("")}</ul>` : ""}`;
   const upd = () => { const v = parseNum($("#wantRate").value); $("#wantOut").textContent = v === null || Number.isNaN(v) ? "" : `${n(base - v * P.coef)} kcal/day (deficit ${n(v * P.coef)} from maintenance ${n(base)})`; };
@@ -528,7 +658,7 @@ function renderChart() {
   const ws = A.days.map(d => d.weight), plans = A.days.map(d => d.plan);
   const tr = A.trend, trendAt = i => tr ? tr.intercept + tr.slope_day * i : null;
   const all = [...ws, ...plans, ...A.weeks.map(w => w.avg_weight), tr ? trendAt(0) : null, tr ? trendAt(27) : null].filter(v => v !== null && v !== undefined);
-  $("#legend").innerHTML = `<span><i class="key dot" style="background:var(--s-weight)"></i>Daily weight</span><span><i class="key bar"></i>Weekly average</span><span><i class="key" style="background:var(--s-plan)"></i>Plan</span><span><i class="key" style="background:var(--s-trend)"></i>Trend (faded part = projection)</span>`;
+  $("#legend").innerHTML = `<span data-help="c_weight"><i class="key dot" style="background:var(--s-weight)"></i>Daily weight</span><span data-help="avg_weight"><i class="key bar"></i>Weekly average</span><span data-help="c_plan"><i class="key" style="background:var(--s-plan)"></i>Plan</span><span data-help="trend"><i class="key" style="background:var(--s-trend)"></i>Trend (faded part = projection)</span>`;
   $("#chartSub").textContent = `${dm(A.start)} – ${dm(A.end)}`;
   if (!all.length) { el.innerHTML = `<div class="muted" style="padding:30px 0;text-align:center">Enter a weight to see the chart.</div>`; return; }
   let lo = Math.min(...all), hi = Math.max(...all); const pad = Math.max((hi - lo) * 0.12, 0.25); lo -= pad; hi += pad;
@@ -580,14 +710,14 @@ async function openCycleDialog(cycle) {
     <div class="dhead"><h2>${isNew ? "New cycle — 4 weeks" : "Cycle settings"}</h2></div>
     <div class="dbody">
       <div class="form">
-        <div class="field"><label for="c_start">Start (ideally a Monday)</label><input type="date" id="c_start" value="${c.start}" required></div>
-        <div class="field"><label for="c_maint">Maintenance calories</label><input id="c_maint" inputmode="decimal" value="${c.maintenance ?? ""}" placeholder="kcal per day">
+        <div class="field"><label for="c_start">Start (ideally a Monday)${q("start")}</label><input type="date" id="c_start" value="${c.start}" required></div>
+        <div class="field"><label for="c_maint">Maintenance calories${q("maintenance")}</label><input id="c_maint" inputmode="decimal" value="${c.maintenance ?? ""}" placeholder="kcal per day">
           <div class="hint" id="c_mopts"></div></div>
-        <div class="field"><label for="c_rate">Rate, % of body weight per week</label><input id="c_rate" inputmode="decimal" value="${String(c.rate_pct)}">
+        <div class="field"><label for="c_rate">Rate, % of body weight per week${q("rate")}</label><input id="c_rate" inputmode="decimal" value="${String(c.rate_pct)}">
           <div class="hint">the book: 0.4–0.8%, 1% max</div></div>
       </div>
       <div>
-        <div class="field"><label>Month structure</label></div>
+        <div class="field"><label>Month structure${q("structure")}</label></div>
         <div class="seg" id="presets" style="margin-bottom:8px">
           <button type="button" data-p="cut,cut,cut,maint">3 deficit weeks + 1 maintenance</button>
           <button type="button" data-p="cut,cut,cut,cut">4 deficit weeks</button>
@@ -598,12 +728,12 @@ async function openCycleDialog(cycle) {
         <div class="hint muted small" style="margin-top:5px">Click a week to toggle it. A maintenance week is a “diet break”: calories at maintenance, weight should hold steady.</div>
       </div>
       <div class="form">
-        <div class="field"><label for="c_sw">Starting weight, kg</label><input id="c_sw" inputmode="decimal" value="${c.start_weight ?? ""}" placeholder="${isNew ? (sug.auto_weight ? "auto: " + n(sug.auto_weight, 2) : "enter") : (P && P.start_weight_source === "auto" ? "auto: " + n(P.start_weight, 2) : "enter")}">
+        <div class="field"><label for="c_sw">Starting weight, kg${q("start_weight")}</label><input id="c_sw" inputmode="decimal" value="${c.start_weight ?? ""}" placeholder="${isNew ? (sug.auto_weight ? "auto: " + n(sug.auto_weight, 2) : "enter") : (P && P.start_weight_source === "auto" ? "auto: " + n(P.start_weight, 2) : "enter")}">
           <div class="hint">empty — average of the 7 days before the start (if there are ≥ 3 weigh-ins)</div></div>
-        <div class="field"><label for="c_sbf">Starting body fat %</label><input id="c_sbf" inputmode="decimal" value="${c.start_bf ?? ""}" placeholder="${isNew && sug.auto_bf ? "auto: " + n(sug.auto_bf, 1) : "optional"}"></div>
-        <div class="field"><label for="c_prot">Protein, g per kg LBM</label><input id="c_prot" inputmode="decimal" value="${String(c.protein_per_lbm)}">
+        <div class="field"><label for="c_sbf">Starting body fat %${q("bf")}</label><input id="c_sbf" inputmode="decimal" value="${c.start_bf ?? ""}" placeholder="${isNew && sug.auto_bf ? "auto: " + n(sug.auto_bf, 1) : "optional"}"></div>
+        <div class="field"><label for="c_prot">Protein, g per kg LBM${q("protein")}</label><input id="c_prot" inputmode="decimal" value="${String(c.protein_per_lbm)}">
           <div class="hint">the book, in a deficit at your age: ${n(sug.protein_range[0], 1)}–${n(sug.protein_range[1], 1)}</div></div>
-        <div class="field"><label for="c_coef">Energy cost of 1 kg lost per week, kcal/day</label><input id="c_coef" inputmode="decimal" value="${c.coef ?? 834}">
+        <div class="field"><label for="c_coef">Energy cost of 1 kg lost per week, kcal/day${q("coef")}</label><input id="c_coef" inputmode="decimal" value="${c.coef ?? 834}">
           <div class="hint">The daily deficit it takes to lose 1 kg a week. If unsure, keep the suggested value. The book: 740 / 834 / 930 / 1024 when fat is 60 / 70 / 80 / 90% of the weight you lose (the rest is lean mass).</div></div>
       </div>
       <label class="small"><input type="checkbox" id="c_manual" ${c.start_mode === "manual" ? "checked" : ""}> always use the entered starting weight and BF %, even if last week's data is available</label>
@@ -685,11 +815,11 @@ async function renderHistory() {
   const el = $("#view-history"), H = await api("/api/history");
   const rows = H.cycles.slice().reverse();
   el.innerHTML = `<div class="col">
-    <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Weekly average weight</h2><span class="muted small" id="hsub"></span><span class="spacer"></span>
+    <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Weekly average weight${q("avg_weight")}</h2><span class="muted small" id="hsub"></span><span class="spacer"></span>
       <span class="seg" id="hrange"><button type="button" data-r="26">6 months</button><button type="button" data-r="52" aria-pressed="true">1 year</button><button type="button" data-r="0">All time</button></span></div>
       <div class="chart" id="hchart" style="margin-top:8px"></div></div>
     <div class="card" style="overflow-x:auto"><h2 style="margin-bottom:8px">Cycles</h2>
-      <table class="plain"><thead><tr><th>Cycle</th><th>Structure</th><th>Start, kg</th><th>W4, kg</th><th>Change, kg</th><th>Plan, kg</th><th>Trend, kg/wk</th><th>Avg kcal</th><th>Target kcal</th><th>Maint. set</th><th>Maint. actual</th><th>Weigh-ins</th><th>Achievements</th></tr></thead>
+      <table class="plain"><thead><tr><th>Cycle</th><th data-help="h_structure">Structure</th><th data-help="h_start">Start, kg</th><th data-help="h_w4">W4, kg</th><th data-help="h_change">Change, kg</th><th data-help="h_plan">Plan, kg</th><th data-help="h_trend">Trend, kg/wk</th><th data-help="h_avgkcal">Avg kcal</th><th data-help="h_target">Target kcal</th><th data-help="h_maint_set">Maint. set</th><th data-help="tdee">Maint. actual</th><th data-help="h_weighins">Weigh-ins</th><th data-help="achievements">Achievements</th></tr></thead>
       <tbody>${rows.map(c => `<tr data-id="${c.id}"><td>${dmy(c.start)}${c.active ? ' <span class="chip live">in progress</span>' : ""}</td><td>${(c.weeks || []).map(w => w === "cut" ? "D" : "M").join("")}</td><td>${n(c.start_weight, 2)}</td><td>${n(c.last_avg, 2)}</td><td class="${c.change < 0 ? "down" : c.change > 0 ? "up" : ""}">${signed(c.change)}</td><td>${c.total_goal ? "−" + n(c.total_goal, 2) : "0"}</td><td>${signed(c.kg_week)}</td><td>${n(c.avg_kcal)}</td><td>${n(c.target)}</td><td>${n(c.maintenance)}</td><td>${n(c.tdee)}</td><td>${c.n_weights}/28</td><td>${c.earned}/25</td></tr>`).join("") || `<tr><td colspan="13" class="muted">No cycles yet</td></tr>`}</tbody></table>
       <p class="muted small" style="margin:8px 0 0">D — deficit week, M — maintenance week. “Maint. actual” is the cycle's average calories plus the deficit that explains the actual weight trend. Click a row to open the cycle.</p></div>
   </div>`;
@@ -745,22 +875,22 @@ async function renderCalc() {
   const el = $("#view-calc"), p = S.state.profile, P = S.A ? S.A.params : null;
   const lastW = S.A ? ([...S.A.weeks].reverse().find(w => w.avg_weight !== null) || {}).avg_weight || P.start_weight : null;
   const year = +S.state.today.slice(0, 4);
-  const f = (id, label, value, hint = "") => `<div class="field"><label for="k_${id}">${label}</label><input id="k_${id}" inputmode="decimal" value="${value ?? ""}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  const f = (id, label, value, hint = "", hk = "") => `<div class="field"><label for="k_${id}">${label}${hk ? q(hk) : ""}</label><input id="k_${id}" inputmode="decimal" value="${value ?? ""}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   el.innerHTML = `<div class="two">
     <div class="card"><h2 style="margin-bottom:10px">Starting calculations (chapters 6 and 8)</h2>
       <div class="form">
         <div class="field"><label for="k_sex">Sex</label><select id="k_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>male</option><option value="f" ${p.sex === "f" ? "selected" : ""}>female</option></select></div>
         ${f("age", "Age", p.birth_year ? year - p.birth_year : 35)}
         ${f("height", "Height, cm", p.height)}
-        ${f("weight", "Weight, kg (weekly average)", lastW ? String(lastW) : "")}
-        ${f("bf", "BF %", P && P.start_bf ? String(P.start_bf) : "", "needed for the Müller formula and protein")}
-        <div class="field"><label for="k_activity">Activity</label><select id="k_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
-        ${f("rate_pct", "Rate, % per week", "0.7", "0.4–0.8%, 1% max")}
-        ${f("maintenance", "Maintenance calories, if known", P ? P.maintenance : "", "empty — Müller × activity is used")}
-        ${f("coef", "Energy cost of 1 kg/week, kcal/day", P ? P.coef : "", "daily deficit needed to lose 1 kg a week; empty — the book's value for your BF %")}
-        ${f("protein_per_lbm", "Protein, g per kg LBM", "", "empty — lower end of the book's range")}
-        ${f("carb_share", "Carb share of the remainder, %", Math.round((p.carb_share || 0.6) * 100), "what remains after protein is split between C and F")}
-        ${f("goal_bf", "Goal BF %", "", "or set a goal weight in Settings")}
+        ${f("weight", "Weight, kg (weekly average)", lastW ? String(lastW) : "", "", "avg_weight")}
+        ${f("bf", "BF %", P && P.start_bf ? String(P.start_bf) : "", "needed for the Müller formula and protein", "bf")}
+        <div class="field"><label for="k_activity">Activity${q("activity")}</label><select id="k_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
+        ${f("rate_pct", "Rate, % per week", "0.7", "0.4–0.8%, 1% max", "rate")}
+        ${f("maintenance", "Maintenance calories, if known", P ? P.maintenance : "", "empty — Müller × activity is used", "maintenance")}
+        ${f("coef", "Energy cost of 1 kg/week, kcal/day", P ? P.coef : "", "daily deficit needed to lose 1 kg a week; empty — the book's value for your BF %", "coef")}
+        ${f("protein_per_lbm", "Protein, g per kg LBM", "", "empty — lower end of the book's range", "protein")}
+        ${f("carb_share", "Carb share of the remainder, %", Math.round((p.carb_share || 0.6) * 100), "what remains after protein is split between C and F", "carb_share")}
+        ${f("goal_bf", "Goal BF %", "", "or set a goal weight in Settings", "goal_bf")}
       </div>
       <div style="margin-top:12px"><button class="btn primary" id="k_go">Calculate</button></div>
     </div>
@@ -775,18 +905,18 @@ async function renderCalc() {
       const cat = { lean: "low", normal: "normal", overweight: "elevated", obese: "obese" }[R.category];
       const mac = m => `${n(m.kcal)} kcal = P ${n(m.protein)} · C ${n(m.carbs)} · F ${n(m.fat)} g (fiber ${m.fiber[0]}–${m.fiber[1]} g)`;
       $("#k_out").innerHTML = `<h2 style="margin-bottom:10px">Result</h2><dl class="kv">
-        <dt>BMR</dt><dd>Müller: <b>${n(R.muller_bmr)}</b> · Harris–Benedict: <b>${n(R.hb_bmr)}</b></dd>
-        <dt>Maintenance (BMR × activity)</dt><dd>Müller: <b>${n(R.muller)}</b> · Harris–Benedict: <b>${n(R.hb)}</b> kcal</dd>
-        <dt>Body composition</dt><dd>${R.lbm ? `LBM ${n(R.lbm, 1)} kg · fat ${n(R.fm, 1)} kg · body fat level: ${cat}` : "no BF %"}</dd>
-        <dt>Energy cost of 1 kg/week</dt><dd><b>${n(R.coef)}</b> kcal/day per kg/week${R.book_coef ? ` (the book's value for you: ${n(R.book_coef)}, fat/LBM split of the loss ${n(R.book_fat_fraction * 100)}/${n(100 - R.book_fat_fraction * 100)})` : ""}</dd>
-        <dt>Rate</dt><dd><b>−${n(R.kg_week, 2)} kg/week</b> ≈ ${n(R.fat_loss_week, 2)} kg fat + ${n(R.lbm_loss_week, 2)} kg LBM</dd>
-        <dt>Deficit</dt><dd><b>${n(R.deficit)} kcal/day</b> from maintenance ${n(R.maintenance)}</dd>
-        <dt>Deficit target</dt><dd><b>${mac(R.macros_cut)}</b><br><span class="muted">±5% band: ${n(R.band[0])}–${n(R.band[1])}</span></dd>
+        <dt data-help="bmr">BMR</dt><dd>Müller: <b>${n(R.muller_bmr)}</b> · Harris–Benedict: <b>${n(R.hb_bmr)}</b></dd>
+        <dt data-help="maintenance">Maintenance (BMR × activity)</dt><dd>Müller: <b>${n(R.muller)}</b> · Harris–Benedict: <b>${n(R.hb)}</b> kcal</dd>
+        <dt data-help="lbm">Body composition</dt><dd>${R.lbm ? `LBM ${n(R.lbm, 1)} kg · fat ${n(R.fm, 1)} kg · body fat level: ${cat}` : "no BF %"}</dd>
+        <dt data-help="coef">Energy cost of 1 kg/week</dt><dd><b>${n(R.coef)}</b> kcal/day per kg/week${R.book_coef ? ` (the book's value for you: ${n(R.book_coef)}, fat/LBM split of the loss ${n(R.book_fat_fraction * 100)}/${n(100 - R.book_fat_fraction * 100)})` : ""}</dd>
+        <dt data-help="rate">Rate</dt><dd><b>−${n(R.kg_week, 2)} kg/week</b> ≈ ${n(R.fat_loss_week, 2)} kg fat + ${n(R.lbm_loss_week, 2)} kg LBM</dd>
+        <dt data-help="deficit">Deficit</dt><dd><b>${n(R.deficit)} kcal/day</b> from maintenance ${n(R.maintenance)}</dd>
+        <dt data-help="target_cut">Deficit target</dt><dd><b>${mac(R.macros_cut)}</b><br><span class="muted">±5% band: ${n(R.band[0])}–${n(R.band[1])}</span></dd>
         <dt>Maintenance</dt><dd>${mac(R.macros_maint)}</dd>
-        <dt>Protein per the book</dt><dd>in a deficit ${n(R.protein_range[0], 1)}–${n(R.protein_range[1], 1)} g/kg LBM, at maintenance ${n(R.protein_range_maint[0], 1)}–${n(R.protein_range_maint[1], 1)}</dd>
-        <dt>Refeed option</dt><dd>2 days at maintenance (${n(R.maintenance)}) + 5 days at <b>${n(R.refeed_low)}</b> kcal — the same weekly deficit</dd>
+        <dt data-help="protein">Protein per the book</dt><dd>in a deficit ${n(R.protein_range[0], 1)}–${n(R.protein_range[1], 1)} g/kg LBM, at maintenance ${n(R.protein_range_maint[0], 1)}–${n(R.protein_range_maint[1], 1)}</dd>
+        <dt data-help="refeed">Refeed option</dt><dd>2 days at maintenance (${n(R.maintenance)}) + 5 days at <b>${n(R.refeed_low)}</b> kcal — the same weekly deficit</dd>
         ${R.goal ? `<dt>To goal</dt><dd>${n(R.goal.kg, 1)} kg of total weight → ${n(R.goal.weight, 1)} kg: <b>${cnt(R.goal.weeks, "week")}</b> of deficit at this rate (not counting maintenance weeks)</dd>` : ""}
-        ${R.min_maintenance_lbm ? `<dt>Deficit threshold</dt><dd>maintenance of at least ${n(R.min_maintenance_lbm)} kcal (25 kcal per kg LBM); otherwise a reverse diet comes first</dd>` : ""}
+        ${R.min_maintenance_lbm ? `<dt data-help="threshold">Deficit threshold</dt><dd>maintenance of at least ${n(R.min_maintenance_lbm)} kcal (25 kcal per kg LBM); otherwise a reverse diet comes first</dd>` : ""}
       </dl>`;
     } catch (err) { $("#k_out").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
@@ -797,15 +927,15 @@ async function renderCalc() {
 /* ---------- settings ---------- */
 function renderSettings() {
   const el = $("#view-settings"), p = S.state.profile;
-  el.innerHTML = `<div class="two">
+  el.innerHTML = `<div class="col"><div class="two">
     <div class="card"><h2 style="margin-bottom:10px">Profile</h2>
       <div class="form">
         <div class="field"><label for="p_sex">Sex</label><select id="p_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>male</option><option value="f" ${p.sex === "f" ? "selected" : ""}>female</option></select></div>
         <div class="field"><label for="p_birth_year">Birth year</label><input id="p_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}"><div class="hint">for the BMR formulas and the protein target</div></div>
         <div class="field"><label for="p_height">Height, cm</label><input id="p_height" inputmode="decimal" value="${p.height ?? ""}"></div>
-        <div class="field"><label for="p_activity">Activity</label><select id="p_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
-        <div class="field"><label for="p_goal_weight">Goal weight, kg</label><input id="p_goal_weight" inputmode="decimal" value="${p.goal_weight ?? ""}"><div class="hint">for the goal date forecast</div></div>
-        <div class="field"><label for="p_carb_share">Carb share of the remainder, %</label><input id="p_carb_share" inputmode="decimal" value="${Math.round((p.carb_share || 0.6) * 100)}"></div>
+        <div class="field"><label for="p_activity">Activity${q("activity")}</label><select id="p_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${a[0]} — ${esc(a[1])}</option>`).join("")}</select></div>
+        <div class="field"><label for="p_goal_weight">Goal weight, kg${q("goal")}</label><input id="p_goal_weight" inputmode="decimal" value="${p.goal_weight ?? ""}"><div class="hint">for the goal date forecast</div></div>
+        <div class="field"><label for="p_carb_share">Carb share of the remainder, %${q("carb_share")}</label><input id="p_carb_share" inputmode="decimal" value="${Math.round((p.carb_share || 0.6) * 100)}"></div>
       </div>
       <div style="margin-top:12px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="p_save">Save</button><span class="err" id="p_err"></span></div>
       <h2 style="margin:18px 0 6px">Data</h2>
@@ -821,7 +951,7 @@ function renderSettings() {
     <div class="card"><h2>Rules the tracker follows</h2>
       <ol class="rules">
         <li>Weigh in every morning under the same conditions; <b>weekly averages</b> are compared, not individual days (daily swings of 1–2% are normal).</li>
-        <li>Rate: 0.4–0.8% of body weight per week, 1% is the ceiling. Deficit = kg per week × coefficient (kcal/day per kg).</li>
+        <li>Rate: 0.4–0.8% of body weight per week, 1% is the ceiling. Deficit = kg per week × the energy cost of 1 kg.</li>
         <li>What matters is the weekly calorie balance: a day above target is offset by the other days of the week (the “week budget”).</li>
         <li>One weak week is no reason to change the plan. <b>Two weeks in a row below 50% of the target</b> while sticking to your calories is a plateau: −5% carbs and fats (then 10%, 15%) and/or +5–10% activity. Protein is not reduced.</li>
         <li>A false plateau can come from poor sleep, stress, illness, injury or inaccurate logging — these are worth recording in the notes.</li>
@@ -831,7 +961,11 @@ function renderSettings() {
       </ol>
       <p class="small muted" style="margin:10px 0 0">Method: Layne Norton, Peter Baker — "Fat Loss Forever", chapters 6, 8–11.</p>
     </div>
-  </div>`;
+  </div>
+  <div class="card"><h2>Glossary</h2>
+    <p class="small muted" style="margin:4px 0 0">The same explanations open anywhere in the app: hover over or click a ${q("maintenance")} or a dotted word.</p>
+    <dl class="gloss">${GLOSSARY.map(k => `<div><dt>${esc(HELP[k][0])}</dt><dd>${HELP[k][1].split("\n").map(esc).join(" ")}</dd></div>`).join("")}</dl>
+  </div></div>`;
   $("#p_reveal").onclick = () => api("/api/reveal", {}).catch(err => toast(err.message));
   $("#p_restore").onclick = () => $("#p_file").click();
   $("#p_file").onchange = async e => {

@@ -24,6 +24,8 @@ All data stays on your Mac. No internet connection and no accounts are needed.
 - **Forecast**: weight at the end of the cycle, actual maintenance calories from your own data,
   and the date you reach your goal weight at the planned and at the actual rate.
 - **History** for 6 months, a year or all time; a **calculator** for maintenance, deficit and macros.
+- **Built-in explanations**: a "?" next to every term and field, hints on table headers and badges,
+  and a glossary in Settings — no prior knowledge of the method is needed.
 - **Backup** to a single file and restore on another Mac.
 
 ## Installation
