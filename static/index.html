@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fat Loss Tracker</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface: #ffffff; --surface-2: #f1f1ee; --ink: #191919; --ink-2: #666666; --ink-3: #8f8f8f;
+  --line: #e4e4e0; --line-2: #c9c9c4; --accent: #1b64be; --accent-ink: #ffffff;
+  --s-weight: #257de0; --s-trend: #f47230; --s-plan: #00b894;
+  --good: #0aac23; --good-ink: #006c10; --good-bg: #e3f5e5; --warn-bg: #fdefc8; --warn-ink: #7a5600;
+  --bad: #dc3c3d; --bad-bg: #fbe1e1; --bad-ink: #a32021; --week: 10, 172, 35;
+  --shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(11,11,11,.07);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0f0f0f; --surface: #191919; --surface-2: #232323; --ink: #efefef; --ink-2: #a4a4a4; --ink-3: #7c7c7c;
+    --line: #2e2e2e; --line-2: #474747; --accent: #6aabf1; --accent-ink: #0b0b0b;
+    --s-weight: #338ced; --s-trend: #e76624; --s-plan: #00a888;
+    --good: #0aac23; --good-ink: #53c556; --good-bg: #12301a; --warn-bg: #3a2f10; --warn-ink: #f0c865;
+    --bad: #eb6263; --bad-bg: #3b1819; --bad-ink: #f29a9a; --week: 60, 200, 90;
+    --shadow: 0 0 0 1px rgba(255,255,255,.09);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; font-weight: 650; }
+h2 { font-size: 15px; }
+.muted { color: var(--ink-2); }
+.small { font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+
+header.top { display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+header.top h1 { font-size: 16px; white-space: nowrap; }
+nav.tabs { display: flex; gap: 2px; }
+nav.tabs button { border: 0; background: none; padding: 7px 12px; border-radius: 7px; color: var(--ink-2); cursor: pointer; }
+nav.tabs button:hover { background: var(--surface-2); }
+nav.tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.spacer { flex: 1; }
+main { padding: 16px 20px 60px; max-width: 1560px; margin: 0 auto; }
+.view[hidden] { display: none; }
+
+.btn { display: inline-block; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); text-decoration: none; padding: 6px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { border-color: transparent; background: none; color: var(--ink-2); }
+.btn.danger { color: var(--bad-ink); }
+.btn.sq { padding: 6px 10px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.card { background: var(--surface); border-radius: 10px; box-shadow: var(--shadow); padding: 14px 16px; }
+.cyclebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.cyclebar select { padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--surface); min-width: 250px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.chip.live { background: var(--good-bg); color: var(--good-ink); font-weight: 600; }
+.banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); margin-bottom: 12px; }
+
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.tile .label { color: var(--ink-2); font-size: 12px; }
+.tile .value { font-size: 24px; font-weight: 650; line-height: 1.2; margin-top: 2px; }
+.tile .value small { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tile .sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.up { color: var(--bad-ink); } .down { color: var(--good-ink); }
+.paramline { font-size: 12px; color: var(--ink-2); margin: 0 2px 12px; }
+.paramline b { color: var(--ink); font-weight: 600; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.col { display: grid; gap: 12px; min-width: 0; }
+
+/* дневная таблица */
+.tablewrap { overflow-x: auto; padding: 0; }
+table.days { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.days th { position: sticky; top: 0; font-size: 11px; font-weight: 600; color: var(--ink-2); text-align: right; padding: 8px 6px 6px; border-bottom: 1px solid var(--line-2); white-space: nowrap; background: var(--surface); }
+table.days th:first-child, table.days th.l { text-align: left; }
+table.days td { border-bottom: 1px solid var(--line); padding: 0; height: 27px; text-align: right; }
+table.days tr.wkstart td { border-top: 2px solid var(--line-2); }
+table.days td.wk { width: 26px; text-align: center; font-size: 11px; font-weight: 700; color: var(--ink-2); vertical-align: middle; border-right: 1px solid var(--line); }
+table.days td.wk span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+table.days td.wk.w1 { background: rgba(var(--week), .10); } table.days td.wk.w2 { background: rgba(var(--week), .19); }
+table.days td.wk.w3 { background: rgba(var(--week), .28); } table.days td.wk.w4 { background: rgba(var(--week), .38); }
+table.days td.date { text-align: left; padding: 0 8px; white-space: nowrap; color: var(--ink-2); }
+table.days td.date b { color: var(--ink); font-weight: 500; }
+table.days tr.today td.date { box-shadow: inset 3px 0 0 var(--accent); }
+table.days tr.today td.date b { font-weight: 700; }
+table.days tr.future td.date, table.days tr.future td.ro { opacity: .55; }
+table.days td.ro { padding: 0 7px; color: var(--ink-2); }
+table.days td input { width: 100%; height: 26px; border: 0; background: transparent; text-align: right; padding: 0 7px; border-radius: 0; font-variant-numeric: tabular-nums; min-width: 46px; }
+table.days td input.note { text-align: left; min-width: 90px; }
+table.days td input:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+table.days td input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent); background: var(--surface); }
+table.days td.wt.w1 { background: rgba(var(--week), .07); } table.days td.wt.w2 { background: rgba(var(--week), .13); }
+table.days td.wt.w3 { background: rgba(var(--week), .19); } table.days td.wt.w4 { background: rgba(var(--week), .26); }
+table.days td.wt input { font-weight: 600; }
+table.days td.ok { background: var(--good-bg); } table.days td.warn { background: var(--warn-bg); }
+table.days td.over, table.days td.low { background: var(--bad-bg); }
+table.days tfoot td { height: 30px; font-weight: 600; border-top: 2px solid var(--line-2); border-bottom: 0; padding: 0 7px; }
+table.days tfoot td:first-child { text-align: left; color: var(--ink-2); font-weight: 500; }
+.tablenote { padding: 8px 14px 10px; font-size: 12px; color: var(--ink-2); display: flex; gap: 14px; flex-wrap: wrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+
+/* недели */
+.weeks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .weeks { grid-template-columns: minmax(0, 1fr); } }
+.week { position: relative; padding: 12px 14px; }
+.week.current { box-shadow: 0 0 0 2px var(--accent); }
+.week .head { display: flex; align-items: baseline; gap: 8px; }
+.week .head b { font-size: 15px; }
+.week .score { margin-left: auto; font-size: 12px; color: var(--ink-2); }
+.week .avg { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+.week .avg .v { font-size: 22px; font-weight: 650; }
+.week .facts { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line-2); color: var(--ink-2); cursor: default; }
+.badge i { font-style: normal; font-weight: 700; width: 12px; text-align: center; }
+.badge.yes { background: var(--good-bg); border-color: transparent; color: var(--good-ink); font-weight: 600; }
+.badge.no { background: var(--bad-bg); border-color: transparent; color: var(--bad-ink); }
+.verdict { margin-top: 9px; font-size: 12.5px; padding: 7px 9px; border-radius: 7px; background: var(--surface-2); }
+.verdict.good { background: var(--good-bg); color: var(--good-ink); }
+.verdict.warn, .verdict.hold { background: var(--warn-bg); color: var(--warn-ink); }
+.verdict.plateau { background: var(--bad-bg); color: var(--bad-ink); }
+.budget { margin-top: 8px; font-size: 12.5px; }
+.cyclebadges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* график */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: 2px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.key { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+.key.dot { width: 8px; height: 8px; border-radius: 50%; }
+.key.bar { height: 4px; background: var(--ink); }
+.tip { position: absolute; pointer-events: none; background: var(--surface); box-shadow: 0 4px 14px rgba(0,0,0,.16), 0 0 0 1px rgba(11,11,11,.08); border-radius: 8px; padding: 7px 10px; font-size: 12px; min-width: 150px; z-index: 5; }
+.tip b { display: block; margin-bottom: 3px; }
+.tip div { display: flex; justify-content: space-between; gap: 14px; }
+.tip div span:first-child { color: var(--ink-2); }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
+.kv dt { color: var(--ink-2); } .kv dd { margin: 0; }
+.tips { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.tips li { padding: 7px 10px; border-radius: 7px; background: var(--surface-2); }
+.tips li.warn { background: var(--warn-bg); color: var(--warn-ink); } .tips li.good { background: var(--good-bg); color: var(--good-ink); }
+.inline { display: inline-flex; align-items: center; gap: 6px; }
+.inline input { width: 70px; padding: 3px 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); text-align: right; }
+
+/* формы */
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 16px; }
+.field label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 3px; }
+.field input, .field select { width: 100%; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); }
+.field .hint { font-size: 11.5px; color: var(--ink-2); margin-top: 3px; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; border-right: 1px solid var(--line-2); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.wkmodes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wkmodes button { border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); padding: 7px 4px; cursor: pointer; }
+.wkmodes button.cut { background: rgba(var(--week), .22); }
+.wkmodes button small { display: block; color: var(--ink-2); }
+dialog[open] { position: fixed; top: 5vh; left: 50%; transform: translateX(-50%); margin: 0; z-index: 100; }
+dialog { border: 0; border-radius: 12px; padding: 0; width: min(680px, 94vw); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+dialog .dhead { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+dialog .dbody { padding: 16px 18px; display: grid; gap: 14px; max-height: 72vh; overflow: auto; }
+dialog .dfoot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.preview { background: var(--surface-2); border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.err { color: var(--bad-ink); font-size: 13px; }
+
+table.plain { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+table.plain th { text-align: right; font-size: 11.5px; color: var(--ink-2); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+table.plain td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.plain th:first-child, table.plain td:first-child { text-align: left; }
+table.plain tbody tr { cursor: pointer; } table.plain tbody tr:hover { background: var(--surface-2); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 980px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.rules { font-size: 13px; padding-left: 18px; margin: 8px 0 0; display: grid; gap: 5px; }
+.welcome { max-width: 760px; margin: 24px auto; padding: 22px 26px; }
+.welcome h2 { font-size: 20px; margin-bottom: 8px; }
+.welcome p { margin: 8px 0; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 50; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Fat Loss Tracker</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="cycle" aria-selected="true">Цикл</button>
+    <button role="tab" data-view="history" aria-selected="false">История</button>
+    <button role="tab" data-view="calc" aria-selected="false">Калькулятор</button>
+    <button role="tab" data-view="settings" aria-selected="false">Настройки</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="muted small" id="todayLabel"></span>
+</header>
+
+<main>
+  <section class="view" id="view-cycle">
+    <div class="cyclebar">
+      <button class="btn sq" id="prevCycle" title="Предыдущий цикл" aria-label="Предыдущий цикл">◀</button>
+      <select id="cycleSelect" aria-label="Цикл"></select>
+      <button class="btn sq" id="nextCycle" title="Следующий цикл" aria-label="Следующий цикл">▶</button>
+      <span id="cycleChip"></span>
+      <div class="spacer"></div>
+      <button class="btn" id="editCycle">Параметры цикла</button>
+      <button class="btn primary" id="newCycle">Новый цикл</button>
+    </div>
+    <div id="banner"></div>
+    <div id="cycleBody"></div>
+  </section>
+
+  <section class="view" id="view-history" hidden></section>
+  <section class="view" id="view-calc" hidden></section>
+  <section class="view" id="view-settings" hidden></section>
+</main>
+
+<dialog id="cycleDialog"></dialog>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MODE = { cut: "дефицит", maint: "поддержание" };
+const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+function n(x, d = 0) {
+  if (x === null || x === undefined || Number.isNaN(x)) return "—";
+  return Number(x).toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function signed(x, d = 2) {
+  if (x === null || x === undefined) return "—";
+  return (x > 0 ? "+" : x < 0 ? "−" : "") + n(Math.abs(x), d);
+}
+function pd(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }
+function dm(iso) { const d = pd(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
+function dmy(iso) { const d = pd(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
+function ddmm(iso) { return iso.slice(8, 10) + "." + iso.slice(5, 7); }
+function parseNum(s) { s = String(s).trim().replace(",", ".").replace(/\s/g, ""); if (s === "") return null; const x = Number(s); return Number.isFinite(x) ? x : NaN; }
+function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); }
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "Ошибка");
+  return j;
+}
+
+const S = { state: null, id: null, A: null, view: "cycle" };
+
+/* ---------- навигация ---------- */
+$$("nav.tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
+function show(view) {
+  S.view = view;
+  $$("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
+  $$(".view").forEach(v => v.hidden = v.id !== "view-" + view);
+  if (view === "history") renderHistory();
+  if (view === "calc") renderCalc();
+  if (view === "settings") renderSettings();
+}
+
+async function loadState(selectId) {
+  S.state = await api("/api/state");
+  $("#todayLabel").textContent = "Сегодня " + dmy(S.state.today);
+  const cs = S.state.cycles;
+  const sel = $("#cycleSelect");
+  sel.innerHTML = cs.slice().reverse().map(c => `<option value="${c.id}">${dmy(c.start)} — ${dm(c.end)}${c.active ? " · идёт" : ""}</option>`).join("");
+  const active = cs.find(c => c.active);
+  S.id = selectId && cs.some(c => c.id === selectId) ? selectId : (active ? active.id : (cs.length ? cs[cs.length - 1].id : null));
+  if (S.id) sel.value = S.id;
+  renderBanner();
+  await loadCycle();
+}
+function renderBanner() {
+  const cs = S.state.cycles, active = cs.find(c => c.active);
+  const future = cs.find(c => c.start > S.state.today);
+  const b = $("#banner");
+  if (active) { b.innerHTML = active.id !== S.id ? `<div class="banner" style="background:var(--surface-2);color:var(--ink-2)">Вы смотрите прошлый цикл. <button class="btn" data-go="${active.id}">К текущему циклу</button></div>` : ""; }
+  else if (future) { b.innerHTML = future.id !== S.id ? `<div class="banner">Следующий цикл начнётся ${dmy(future.start)}. <button class="btn" data-go="${future.id}">Открыть</button></div>` : `<div class="banner" style="background:var(--surface-2);color:var(--ink-2)">Цикл начнётся ${dmy(future.start)} — данные можно вносить заранее.</div>`; }
+  else b.innerHTML = cs.length ? `<div class="banner">Сейчас нет активного цикла. <button class="btn primary" data-new>Начать новый цикл</button></div>` : "";
+  const go = $("[data-go]", b); if (go) go.onclick = () => selectCycle(go.dataset.go);
+  const nw = $("[data-new]", b); if (nw) nw.onclick = () => openCycleDialog(null);
+}
+function selectCycle(id) { S.id = id; $("#cycleSelect").value = id; renderBanner(); loadCycle(); }
+$("#cycleSelect").addEventListener("change", e => selectCycle(e.target.value));
+function step(dir) { const cs = S.state.cycles, i = cs.findIndex(c => c.id === S.id) + dir; if (i >= 0 && i < cs.length) selectCycle(cs[i].id); }
+$("#prevCycle").onclick = () => step(-1);
+$("#nextCycle").onclick = () => step(1);
+$("#newCycle").onclick = () => openCycleDialog(null);
+$("#editCycle").onclick = () => S.A && openCycleDialog(S.A.cycle);
+
+async function loadCycle() {
+  const body = $("#cycleBody");
+  if (!S.id) { S.A = null; $("#cycleChip").innerHTML = ""; renderWelcome(body); return; }
+  S.A = await api("/api/cycle?id=" + encodeURIComponent(S.id));
+  buildCycle();
+}
+
+/* ---------- первый запуск ---------- */
+function renderWelcome(body) {
+  const p = S.state.profile, need = S.state.needs_profile;
+  body.innerHTML = `<div class="card welcome">
+    <h2>Добро пожаловать в Fat Loss Tracker</h2>
+    <p>Трекер ведёт вес и калории 4-недельными циклами. Вы вносите вес каждое утро и калории с белком за день — он считает недельные средние, сравнивает их с планом, выдаёт недельные ачивки, подсказывает, когда менять калории, и прогнозирует дату цели.</p>
+    <ol class="rules">
+      <li><b>Профиль</b> — нужен, чтобы оценить норму калорий и белка.</li>
+      <li><b>Первый цикл</b> — стартовый вес, норма калорий и темп снижения.</li>
+      <li><b>Каждый день</b> — вес утром, калории вечером. Выводы появляются по итогам недели.</li>
+    </ol>
+    ${need ? `<div class="form" style="margin-top:14px">
+      <div class="field"><label for="w_sex">Пол</label><select id="w_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>мужской</option><option value="f" ${p.sex === "f" ? "selected" : ""}>женский</option></select></div>
+      <div class="field"><label for="w_birth_year">Год рождения</label><input id="w_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}" placeholder="например, 1990"></div>
+      <div class="field"><label for="w_height">Рост, см</label><input id="w_height" inputmode="decimal" value="${p.height ?? ""}"></div>
+      <div class="field" style="grid-column:1/-1"><label for="w_activity">Активность</label><select id="w_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${String(a[0]).replace(".", ",")} — ${esc(a[1])}</option>`).join("")}</select></div>
+    </div>` : ""}
+    <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="w_go">${need ? "Сохранить и создать первый цикл" : "Создать первый цикл"}</button><span class="err" id="w_err"></span></div>
+    <p class="small muted" style="margin-top:14px">Уже вели трекер на другом Mac? Восстановите резервную копию во вкладке «Настройки». Все данные хранятся только на этом компьютере.</p>
+  </div>`;
+  $("#w_go").onclick = async () => {
+    try {
+      if (need) {
+        const g = id => $("#w_" + id).value.trim();
+        if (!g("birth_year") || !g("height")) { $("#w_err").textContent = "Укажите год рождения и рост."; return; }
+        const r = await api("/api/profile", { profile: { sex: g("sex"), birth_year: g("birth_year"), height: g("height"), activity: g("activity") } });
+        S.state.profile = r.profile; S.state.needs_profile = false;
+      }
+      openCycleDialog(null);
+    } catch (err) { $("#w_err").textContent = err.message; }
+  };
+}
+
+/* ---------- экран цикла ---------- */
+const COLS = [
+  { f: "weight", t: "Вес", d: 2 }, { f: "bf", t: "% жира", d: 1 }, { f: "kcal", t: "Ккал", d: 0 },
+  { f: "protein", t: "Б", d: 0 }, { f: "fat", t: "Ж", d: 0 }, { f: "carbs", t: "У", d: 0 },
+  { f: "garmin", t: "Garmin", d: 0 }, { f: "steps", t: "Шаги", d: 0 },
+];
+function fmtInput(v, d) { if (v === null || v === undefined) return ""; return String(Number(v.toFixed(d))).replace(".", ","); }
+
+function buildCycle() {
+  const A = S.A, body = $("#cycleBody");
+  body.innerHTML = `
+    <div class="tiles" id="tiles"></div>
+    <div class="paramline" id="paramline"></div>
+    <div class="layout">
+      <div class="col">
+        <div class="card tablewrap">
+          <table class="days" id="days">
+            <thead><tr><th></th><th class="l">Дата</th>${COLS.slice(0, 2).map(c => `<th>${c.t}</th>`).join("")}<th title="Изменение к предыдущему взвешиванию">Δ</th>${COLS.slice(2).map(c => `<th>${c.t}</th>`).join("")}<th title="Плановый вес">План</th><th class="l">Заметка</th></tr></thead>
+            <tbody></tbody><tfoot></tfoot>
+          </table>
+          <div class="tablenote">
+            <span><span class="sw" style="background:var(--good-bg)"></span>в цели</span>
+            <span><span class="sw" style="background:var(--warn-bg)"></span>ккал выше цели, но ниже нормы</span>
+            <span><span class="sw" style="background:var(--bad-bg)"></span>ккал выше нормы / белок ниже цели</span>
+            <span>Enter и ↑↓ — переход по строкам</span>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Вес: факт, план и тренд</h2><span class="muted small" id="chartSub"></span></div><div class="legend" id="legend"></div><div class="chart" id="chart"></div></div>
+        <div class="weeks" id="weeks"></div>
+        <div class="card" id="cyclebadges"></div>
+        <div class="card" id="forecast"></div>
+      </div>
+    </div>`;
+  const tb = $("#days tbody");
+  tb.innerHTML = A.days.map((d, i) => {
+    const wk = i % 7 === 0 ? `<td class="wk w${d.week}" rowspan="7" title="Неделя ${d.week}: ${MODE[d.mode]}"><span>W${d.week} · ${MODE[d.mode]}</span></td>` : "";
+    const inp = c => `<td data-f="${c.f}" class="${c.f === "weight" ? "wt w" + d.week : ""}"><input inputmode="decimal" data-date="${d.date}" data-f="${c.f}" data-d="${c.d}" aria-label="${c.t} ${ddmm(d.date)}" value="${fmtInput(d[c.f], c.d)}"></td>`;
+    return `<tr data-date="${d.date}" class="${i % 7 === 0 && i ? "wkstart" : ""}">${wk}<td class="date"><b>${ddmm(d.date)}</b> ${d.dow}</td>${COLS.slice(0, 2).map(inp).join("")}<td class="ro" data-ro="delta"></td>${COLS.slice(2).map(inp).join("")}<td class="ro" data-ro="plan"></td><td><input class="note" data-date="${d.date}" data-f="note" aria-label="Заметка ${ddmm(d.date)}" value="${esc(d.note)}"></td></tr>`;
+  }).join("");
+  tb.addEventListener("change", onCellChange);
+  tb.addEventListener("keydown", onCellKey);
+  refreshCycle();
+}
+
+function onCellKey(e) {
+  const inp = e.target; if (inp.tagName !== "INPUT") return;
+  const dir = e.key === "ArrowDown" || e.key === "Enter" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  const rows = $$("#days tbody tr"), i = rows.indexOf(inp.closest("tr")) + dir;
+  if (i < 0 || i >= rows.length) { inp.blur(); return; }
+  const next = $(`input[data-f="${inp.dataset.f}"]`, rows[i]);
+  if (next) { next.focus(); next.select(); }
+}
+async function onCellChange(e) {
+  const inp = e.target, f = inp.dataset.f, date = inp.dataset.date;
+  let v;
+  if (f === "note") v = inp.value.trim();
+  else { v = parseNum(inp.value); if (Number.isNaN(v)) { toast("Нужно число"); inp.value = ""; v = null; } }
+  try {
+    S.A = await api("/api/day", { cycle: S.id, date, values: { [f]: v } });
+    refreshCycle();
+  } catch (err) {
+    toast(err.message);
+    const d = S.A.days.find(x => x.date === date);
+    inp.value = f === "note" ? (d.note || "") : fmtInput(d[f], Number(inp.dataset.d));
+  }
+}
+
+function refreshCycle() {
+  const A = S.A, P = A.params, sm = A.summary;
+  // чип состояния
+  const dayNo = Math.round((pd(A.today) - pd(A.start)) / 864e5) + 1;
+  $("#cycleChip").innerHTML = sm.active ? `<span class="chip live">идёт · день ${dayNo} из 28</span>` : (A.start > A.today ? `<span class="chip">ещё не начался</span>` : `<span class="chip">завершён${A.cycle.imported ? " · импорт из Numbers" : ""}</span>`);
+
+  // плитки
+  const cur = A.weeks.find(w => w.current), lastW = [...A.weeks].reverse().find(w => w.avg_weight !== null);
+  const kW = cur || A.weeks.find(w => !w.closed) || A.weeks[3];
+  const b = cur && cur.budget;
+  const tr = A.trend;
+  $("#tiles").innerHTML = `
+    <div class="card tile"><div class="label">Средний вес${lastW ? ", неделя " + lastW.index : ""}</div>
+      <div class="value">${lastW ? n(lastW.avg_weight, 2) : "—"} <small>кг</small></div>
+      <div class="sub">${sm.change !== null ? `<span class="${sm.change < 0 ? "down" : sm.change > 0 ? "up" : ""}">${signed(sm.change)} кг</span> с начала цикла` : "нужно ≥ 3 взвешиваний в неделю"}</div></div>
+    <div class="card tile"><div class="label">Калории, неделя ${kW.index} (${MODE[kW.mode]})</div>
+      <div class="value">${n(kW.target_kcal)} <small>ккал/день</small></div>
+      <div class="sub">${b && b.left_days ? `осталось ${n(b.left)} на ${b.left_days} дн. ≈ <b>${n(b.per_day)}</b>/день` : (kW.avg_kcal !== null ? `среднее за неделю ${n(kW.avg_kcal)}` : `коридор ±5 %: ${n(kW.target_kcal * 0.95)}–${n(kW.target_kcal * 1.05)}`)}</div></div>
+    <div class="card tile"><div class="label">Белок</div>
+      <div class="value">${n(P.protein)} <small>г/день</small></div>
+      <div class="sub">${P.lbm ? `${n(P.protein_per_lbm, 1)} г × ${n(P.lbm, 1)} кг LBM` : "2 г на кг веса (нет % жира)"}</div></div>
+    <div class="card tile"><div class="label">Темп, кг в неделю</div>
+      <div class="value">${tr ? signed(tr.kg_week) : "—"} <small>факт</small></div>
+      <div class="sub">план −${n(P.kg_week, 2)} (${n(P.rate_pct, 1)} %)${tr ? ` · факт ${signed(tr.pct_week)} %` : " · тренд после 10 дней"}</div></div>
+    <div class="card tile"><div class="label">Ачивки цикла</div>
+      <div class="value">${sm.earned} <small>из ${sm.possible}</small></div>
+      <div class="sub">${A.weeks.map(w => `W${w.index}: ${w.earned}/5`).join(" · ")}</div></div>`;
+
+  const src = { auto: "среднее прошлой недели", manual: "задан вручную", first_days: "по первым дням цикла", none: "не задан" }[P.start_weight_source];
+  $("#paramline").innerHTML = `Старт <b>${n(P.start_weight, 2)} кг</b> (${src}) · жир <b>${P.start_bf !== null ? n(P.start_bf, 1) + " %" : "—"}</b> · норма <b>${n(P.maintenance)} ккал</b> · дефицит <b>${n(P.deficit)}</b> = ${n(P.kg_week, 2)} кг × ${n(P.coef)} · цель в дефиците <b>${n(P.target_cut)} ккал</b> · структура: ${A.weeks.map(w => MODE[w.mode]).join(" → ")}`;
+
+  // таблица: только вычисляемые ячейки и подсветка, поля ввода не трогаем
+  const active = document.activeElement;
+  A.days.forEach(d => {
+    const tr_ = $(`#days tr[data-date="${d.date}"]`);
+    tr_.classList.toggle("today", d.date === A.today);
+    tr_.classList.toggle("future", d.future);
+    $('[data-ro="delta"]', tr_).textContent = d.delta === null ? "" : signed(d.delta);
+    $('[data-ro="plan"]', tr_).textContent = d.plan === null ? "" : n(d.plan, 2);
+    const kc = $('td[data-f="kcal"]', tr_), pr = $('td[data-f="protein"]', tr_);
+    kc.classList.remove("ok", "warn", "over"); if (d.kcal_status) kc.classList.add(d.kcal_status);
+    kc.title = d.target_kcal ? `Цель дня: ${n(d.target_kcal)} ккал` : "";
+    pr.classList.remove("ok", "low"); if (d.protein_status) pr.classList.add(d.protein_status);
+    $$("input", tr_).forEach(inp => {
+      if (inp === active) return;
+      const f = inp.dataset.f, want = f === "note" ? (d.note || "") : fmtInput(d[f], Number(inp.dataset.d));
+      if (inp.value !== want) inp.value = want;
+    });
+  });
+  const avg = f => { const xs = A.days.map(d => d[f]).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  $("#days tfoot").innerHTML = `<tr><td colspan="2">Среднее за цикл</td>${COLS.slice(0, 2).map(c => `<td>${n(avg(c.f), c.d)}</td>`).join("")}<td></td>${COLS.slice(2).map(c => `<td>${n(avg(c.f), 0)}</td>`).join("")}<td></td><td></td></tr>`;
+
+  renderWeeks(); renderChart(); renderBadges(); renderForecast();
+}
+
+function badgeHtml(a) {
+  const cls = a.ok === true ? "yes" : a.ok === false ? "no" : "";
+  const mark = a.ok === true ? "✓" : a.ok === false ? "✕" : "·";
+  return `<span class="badge ${cls}" title="${esc(a.detail)}"><i>${mark}</i>${esc(a.title)}</span>`;
+}
+function renderWeeks() {
+  const A = S.A;
+  $("#weeks").innerHTML = A.weeks.map(w => {
+    const dl = w.delta === null ? "" : `<span class="${w.delta < 0 ? "down" : w.delta > 0 ? "up" : ""}">${signed(w.delta)} кг</span>`;
+    const goal = w.mode === "cut" ? `цель −${n(w.goal, 2)}` : "цель: удержать";
+    const b = w.budget;
+    return `<div class="card week ${w.current ? "current" : ""}">
+      <div class="head"><b>W${w.index}</b><span class="muted small">${MODE[w.mode]} · ${dm(w.start)} – ${dm(w.end)}</span><span class="score">${w.closed ? "" : (w.current ? "идёт · " : "")}${w.earned}/5</span></div>
+      <div class="avg"><span class="v num">${w.avg_weight === null ? "—" : n(w.avg_weight, 2)}</span><span>${dl}</span><span class="muted small">${goal}${w.std_weight !== null ? ` · σ ${n(w.std_weight, 2)}` : ""}</span></div>
+      <div class="facts num">ккал ${n(w.avg_kcal)} / ${n(w.target_kcal)} · белок ${n(w.avg_protein)} г${w.avg_bf !== null ? ` · жир ${n(w.avg_bf, 1)} %` : ""}${w.avg_steps !== null ? ` · шаги ${n(w.avg_steps)}` : ""}</div>
+      ${b && b.left_days ? `<div class="budget">Бюджет недели: съедено ${n(b.eaten)} из ${n(b.total)} · осталось <b>${n(b.left)}</b> на ${b.left_days} дн. ≈ <b>${n(b.per_day)}</b> ккал/день</div>` : ""}
+      <div class="badges">${w.achievements.map(badgeHtml).join("")}</div>
+      <div class="verdict ${w.verdict.level}">${esc(w.verdict.text)}</div>
+    </div>`;
+  }).join("");
+}
+function renderBadges() {
+  const A = S.A;
+  $("#cyclebadges").innerHTML = `<div class="cyclebadges"><h2 style="margin-right:6px">Итог месяца</h2>${A.badges.map(badgeHtml).join("")}<span class="spacer"></span><span class="muted small">наведите на ачивку — увидите условие</span></div>`;
+}
+
+function renderForecast() {
+  const A = S.A, P = A.params, T = A.tdee, F = A.forecast, tr = A.trend;
+  const rows = [];
+  rows.push(["Тренд", tr ? `${signed(tr.kg_week)} кг/нед (${signed(tr.pct_week)} % массы тела), R² ${n(tr.r2, 2)}, ${tr.n} взвешиваний` : "появится после ~10 дней взвешиваний"]);
+  rows.push(["Фактическая норма", T.best ? `<b>${n(T.best)} ккал</b>${T.by_trend && T.by_avg ? ` (по тренду ${n(T.by_trend)}, по недельным средним ${n(T.by_avg)})` : ""} · в параметрах ${n(P.maintenance)}${T.reliable ? "" : ' <span class="muted">— данных мало, оценка грубая</span>'}` : "нужно ≥ 10 дней с весом и калориями"]);
+  if (T.garmin_avg && T.garmin_ratio) rows.push(["Garmin", `в среднем ${n(T.garmin_avg)} ккал — ${T.garmin_ratio >= 1 ? "завышает" : "занижает"} расход на ${n(Math.abs(T.garmin_ratio - 1) * 100)} % относительно фактической нормы`]);
+  rows.push(["Средний вес W4", `по плану ${n(F.end_plan, 2)} кг${F.end_trend !== null ? ` · по тренду <b>${n(F.end_trend, 2)} кг</b>` : ""}`]);
+  if (F.at_target !== undefined && F.at_target !== null) rows.push(["Если держать цель", `${n(P.target_cut)} ккал при фактической норме дают ${signed(-F.at_target)} кг/нед`]);
+  if (F.goal_weight) {
+    let g = `${n(F.goal_weight, 1)} кг`;
+    if (F.to_go !== undefined && F.to_go <= 0) g += " — достигнута. Дальше — поддержание или реверс (+2–5 % углеводов и жиров в неделю, пока средний вес растёт не быстрее 0,2–0,5 %).";
+    else if (F.to_go !== undefined) {
+      g += `, осталось ${n(F.to_go, 1)} кг`;
+      if (F.plan) g += ` · по плану: <b>${dmy(F.plan.date)}</b> (${n(F.plan.weeks, 0)} нед. при ${n(F.plan.kg_week, 2)} кг/нед с учётом недель поддержания)`;
+      if (F.fact) g += ` · по факту: <b>${dmy(F.fact.date)}</b> (${n(F.fact.weeks, 0)} нед.)`;
+      else if (tr) g += " · по факту: вес сейчас не снижается";
+    }
+    rows.push(["Цель", g]);
+  } else rows.push(["Цель", `<span class="muted">целевой вес не задан — укажите его в «Настройках», появится прогноз даты</span>`]);
+  const base = T.best || P.maintenance;
+  $("#forecast").innerHTML = `<h2 style="margin-bottom:10px">Прогноз и анализ</h2>
+    <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}
+      <dt>Калькулятор поправок</dt><dd><span class="inline">хочу <input id="wantRate" inputmode="decimal" value="${(P.kg_week ?? 0.5).toFixed(2).replace(".", ",")}" aria-label="Желаемый темп, кг в неделю"> кг/нед →</span> <b id="wantOut"></b></dd>
+    </dl>
+    ${A.advice.length ? `<ul class="tips">${A.advice.map(t => `<li class="${t.level}">${esc(t.text)}</li>`).join("")}</ul>` : ""}`;
+  const upd = () => { const v = parseNum($("#wantRate").value); $("#wantOut").textContent = v === null || Number.isNaN(v) ? "" : `${n(base - v * P.coef)} ккал/день (дефицит ${n(v * P.coef)} от нормы ${n(base)})`; };
+  $("#wantRate").addEventListener("input", upd); upd();
+}
+
+/* ---------- графики ---------- */
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1, raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const stepv = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || raw;
+  const out = []; for (let v = Math.ceil(lo / stepv) * stepv; v <= hi + 1e-9; v += stepv) out.push(+v.toFixed(6));
+  return { ticks: out, step: stepv };
+}
+function renderChart() {
+  const A = S.A, el = $("#chart");
+  const W = 720, H = 330, m = { l: 44, r: 14, t: 20, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ws = A.days.map(d => d.weight), plans = A.days.map(d => d.plan);
+  const tr = A.trend, trendAt = i => tr ? tr.intercept + tr.slope_day * i : null;
+  const all = [...ws, ...plans, ...A.weeks.map(w => w.avg_weight), tr ? trendAt(0) : null, tr ? trendAt(27) : null].filter(v => v !== null && v !== undefined);
+  $("#legend").innerHTML = `<span><i class="key dot" style="background:var(--s-weight)"></i>Вес за день</span><span><i class="key bar"></i>Среднее недели</span><span><i class="key" style="background:var(--s-plan)"></i>План</span><span><i class="key" style="background:var(--s-trend)"></i>Тренд (бледная часть — продолжение)</span>`;
+  $("#chartSub").textContent = `${dm(A.start)} – ${dm(A.end)}`;
+  if (!all.length) { el.innerHTML = `<div class="muted" style="padding:30px 0;text-align:center">Внесите вес — появится график.</div>`; return; }
+  let lo = Math.min(...all), hi = Math.max(...all); const pad = Math.max((hi - lo) * 0.12, 0.25); lo -= pad; hi += pad;
+  const { ticks, step: st } = niceTicks(lo, hi, 5), dec = st < 1 ? (st < 0.5 ? 2 : 1) : 0;
+  const x = i => m.l + (i + 0.5) / 28 * iw, y = v => m.t + (hi - v) / (hi - lo) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График веса по дням цикла: факт, недельные средние, план и тренд">`;
+  for (let k = 0; k < 4; k++) {
+    if (k % 2 === 0) s += `<rect x="${m.l + k * iw / 4}" y="${m.t}" width="${iw / 4}" height="${ih}" fill="var(--surface-2)" opacity=".55"/>`;
+    s += `<text x="${m.l + (k + 0.5) * iw / 4}" y="${m.t - 7}" text-anchor="middle" font-size="11" fill="var(--ink-2)">W${k + 1} · ${MODE[A.weeks[k].mode]}</text>`;
+  }
+  ticks.forEach(t => { s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${m.l - 7}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="var(--ink-2)" style="font-variant-numeric:tabular-nums">${n(t, dec)}</text>`; });
+  for (let i = 0; i < 28; i += 7) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-2)">${ddmm(A.days[i].date)}</text>`;
+  s += `<text x="${x(27)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-2)">${ddmm(A.days[27].date)}</text>`;
+  if (plans[0] !== null) s += `<polyline fill="none" stroke="var(--s-plan)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${plans.map((p, i) => `${x(i)},${y(p)}`).join(" ")}"/>`;
+  if (tr) {
+    s += `<line x1="${x(0)}" y1="${y(trendAt(0))}" x2="${x(27)}" y2="${y(trendAt(27))}" stroke="var(--s-trend)" stroke-width="2" stroke-linecap="round" opacity=".35"/>`;
+    s += `<line x1="${x(tr.x0)}" y1="${y(trendAt(tr.x0))}" x2="${x(tr.x1)}" y2="${y(trendAt(tr.x1))}" stroke="var(--s-trend)" stroke-width="2" stroke-linecap="round"/>`;
+  }
+  A.weeks.forEach((w, k) => {
+    if (w.avg_weight === null) return;
+    const x0 = x(k * 7) - 4, x1 = x(k * 7 + 6) + 4, yy = y(w.avg_weight);
+    s += `<line x1="${x0}" x2="${x1}" y1="${yy}" y2="${yy}" stroke="var(--surface)" stroke-width="8" stroke-linecap="round"/><line x1="${x0}" x2="${x1}" y1="${yy}" y2="${yy}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>`;
+    s += `<text x="${(x0 + x1) / 2}" y="${yy - 9}" text-anchor="middle" font-size="12" font-weight="650" fill="var(--ink)" stroke="var(--surface)" stroke-width="3" paint-order="stroke" style="font-variant-numeric:tabular-nums">${n(w.avg_weight, 2)}</text>`;
+  });
+  ws.forEach((v, i) => { if (v !== null) s += `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="var(--s-weight)" stroke="var(--surface)" stroke-width="2"/>`; });
+  s += `<line id="cross" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line-2)" stroke-width="1" visibility="hidden"/><rect id="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  el.innerHTML = s;
+  const svg = $("svg", el), tip = $(".tip", el), cross = $("#cross", el);
+  $("#hit", el).addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(27, Math.floor((px - m.l) / iw * 28))), d = A.days[i], w = A.weeks[Math.floor(i / 7)];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.hidden = false;
+    tip.innerHTML = `<b>${dm(d.date)}, ${d.dow} · W${d.week}</b><div><span>Вес</span><span>${d.weight === null ? "—" : n(d.weight, 2)}</span></div><div><span>Среднее недели</span><span>${w.avg_weight === null ? "—" : n(w.avg_weight, 2)}</span></div><div><span>План</span><span>${d.plan === null ? "—" : n(d.plan, 2)}</span></div>${tr ? `<div><span>Тренд</span><span>${n(trendAt(i), 2)}</span></div>` : ""}<div><span>Ккал</span><span>${n(d.kcal)}${d.target_kcal ? " / " + n(d.target_kcal) : ""}</span></div>`;
+    const left = x(i) / W * r.width;
+    tip.style.left = (left > r.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + "px"; tip.style.top = "24px";
+  });
+  $("#hit", el).addEventListener("mouseleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); });
+}
+
+/* ---------- диалог цикла ---------- */
+async function openCycleDialog(cycle) {
+  const dlg = $("#cycleDialog"), isNew = !cycle;
+  const sug = await api("/api/suggest");
+  const c = cycle ? { ...cycle } : { start: sug.start, ...sug.defaults, start_weight: sug.auto_weight ? null : sug.last_weight, start_bf: sug.auto_bf ? null : sug.last_bf, start_mode: "auto" };
+  let weeks = [...c.weeks];
+  const P = cycle && S.A ? S.A.params : null;
+  dlg.innerHTML = `<form method="dialog" id="cform">
+    <div class="dhead"><h2>${isNew ? "Новый цикл — 4 недели" : "Параметры цикла"}</h2></div>
+    <div class="dbody">
+      <div class="form">
+        <div class="field"><label for="c_start">Начало (лучше понедельник)</label><input type="date" id="c_start" value="${c.start}" required></div>
+        <div class="field"><label for="c_maint">Норма калорий (поддержание)</label><input id="c_maint" inputmode="decimal" value="${c.maintenance ?? ""}" placeholder="ккал в день">
+          <div class="hint" id="c_mopts"></div></div>
+        <div class="field"><label for="c_rate">Темп, % массы тела в неделю</label><input id="c_rate" inputmode="decimal" value="${String(c.rate_pct).replace(".", ",")}">
+          <div class="hint">книга: 0,4–0,8 %, максимум 1 %</div></div>
+      </div>
+      <div>
+        <div class="field"><label>Структура месяца</label></div>
+        <div class="seg" id="presets" style="margin-bottom:8px">
+          <button type="button" data-p="cut,cut,cut,maint">3 недели дефицита + 1 поддержания</button>
+          <button type="button" data-p="cut,cut,cut,cut">4 недели дефицита</button>
+          <button type="button" data-p="cut,cut,maint,cut">2 + 1 + 1</button>
+          <button type="button" data-p="maint,maint,maint,maint">Поддержание</button>
+        </div>
+        <div class="wkmodes" id="wkmodes"></div>
+        <div class="hint muted small" style="margin-top:5px">Нажмите на неделю, чтобы переключить. Неделя поддержания — это «диет-брейк»: калории на уровне нормы, вес должен стоять.</div>
+      </div>
+      <div class="form">
+        <div class="field"><label for="c_sw">Стартовый вес, кг</label><input id="c_sw" inputmode="decimal" value="${c.start_weight ?? ""}" placeholder="${isNew ? (sug.auto_weight ? "авто: " + n(sug.auto_weight, 2) : "введите") : (P && P.start_weight_source === "auto" ? "авто: " + n(P.start_weight, 2) : "введите")}">
+          <div class="hint">пусто — среднее за 7 дней до начала (если есть ≥ 3 взвешиваний)</div></div>
+        <div class="field"><label for="c_sbf">Стартовый % жира</label><input id="c_sbf" inputmode="decimal" value="${c.start_bf ?? ""}" placeholder="${isNew && sug.auto_bf ? "авто: " + n(sug.auto_bf, 1) : "необязательно"}"></div>
+        <div class="field"><label for="c_prot">Белок, г на кг LBM</label><input id="c_prot" inputmode="decimal" value="${String(c.protein_per_lbm).replace(".", ",")}">
+          <div class="hint">книга, в дефиците для вашего возраста: ${n(sug.protein_range[0], 1)}–${n(sug.protein_range[1], 1)}</div></div>
+        <div class="field"><label for="c_coef">Ккал/день на 1 кг в неделю</label><input id="c_coef" inputmode="decimal" value="${c.coef ?? 834}">
+          <div class="hint">по книге: 740 / 834 / 930 / 1024 при доле жира в теряемом весе 60 / 70 / 80 / 90 %</div></div>
+      </div>
+      <label class="small"><input type="checkbox" id="c_manual" ${c.start_mode === "manual" ? "checked" : ""}> всегда использовать введённые стартовый вес и % жира, даже если есть данные прошлой недели</label>
+      <div class="preview" id="c_preview"></div>
+      <div class="err" id="c_err"></div>
+    </div>
+    <div class="dfoot">${isNew ? "" : `<button type="button" class="btn danger" id="c_del">Удалить цикл</button>`}<div class="spacer"></div><button type="button" class="btn" id="c_cancel">Отмена</button><button class="btn primary" type="submit">${isNew ? "Создать цикл" : "Сохранить"}</button></div>
+  </form>`;
+  const drawWeeks = () => {
+    $("#wkmodes").innerHTML = weeks.map((w, i) => `<button type="button" class="${w}" data-i="${i}">W${i + 1}<small>${MODE[w]}</small></button>`).join("");
+    $$("#presets button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === weeks.join(",")));
+    preview();
+  };
+  const val = id => parseNum($(id).value);
+  function preview() {
+    const w = val("#c_sw") || (isNew ? (sug.auto_weight || sug.last_weight) : (P && P.start_weight)), bf = val("#c_sbf") || (isNew ? (sug.auto_bf || sug.last_bf) : (P && P.start_bf));
+    const rate = val("#c_rate") || 0, coef = val("#c_coef") || 840, M = val("#c_maint") || 0, k = val("#c_prot") || 2.4;
+    if (!w) { $("#c_preview").textContent = "Укажите стартовый вес — покажу расчёт."; return; }
+    const kg = w * rate / 100, def = kg * coef, cuts = weeks.filter(x => x === "cut").length;
+    const prot = bf ? k * w * (1 - bf / 100) : 2 * w;
+    let warn = "";
+    if (rate > 1) warn = " Темп выше 1 % — книга считает это чрезмерным."; else if (rate > 0 && rate < 0.4) warn = " Темп ниже 0,4 % может не вывести из «коридора поддержания».";
+    $("#c_preview").innerHTML = `Вес ${n(w, 2)} кг → <b>−${n(kg, 2)} кг/нед</b> в недели дефицита, дефицит <b>${n(def)} ккал</b>, цель <b>${n(M - def)} ккал/день</b> (в недели поддержания — ${n(M)}). Белок <b>${n(prot)} г</b>. План на цикл: <b>−${n(kg * cuts, 2)} кг</b>.${warn}`;
+  }
+  // варианты нормы: факт прошлого цикла + формулы для введённого веса
+  let dirtyM = !isNew || c.maintenance != null, dirtyC = !isNew || c.coef != null, optTimer;
+  const drawOptions = opts => {
+    $("#c_mopts").innerHTML = opts.map(o => `<a href="#" data-m="${o.kcal}">${esc(o.label)}: ${n(o.kcal)}</a>`).join(" · ") || "введите стартовый вес — предложу оценку по формулам";
+    $$("#c_mopts [data-m]").forEach(a => a.onclick = e => { e.preventDefault(); $("#c_maint").value = a.dataset.m; dirtyM = true; preview(); });
+  };
+  const refreshOptions = () => { clearTimeout(optTimer); optTimer = setTimeout(async () => {
+    const w = val("#c_sw") || (isNew ? (sug.auto_weight || sug.last_weight) : (P && P.start_weight));
+    const bf = val("#c_sbf") || (isNew ? (sug.auto_bf || sug.last_bf) : (P && P.start_bf));
+    if (!w) return;
+    const pr = S.state.profile, year = +S.state.today.slice(0, 4);
+    try {
+      const R = await api("/api/calc", { sex: pr.sex, age: pr.birth_year ? year - pr.birth_year : 35, height: pr.height, weight: w, bf, activity: pr.activity });
+      const opts = sug.maintenance_options.filter(o => o.id === "fact" || o.id === "prev");
+      if (R.muller) opts.push({ label: "Мюллер × активность", kcal: Math.round(R.muller / 10) * 10 });
+      if (R.hb) opts.push({ label: "Харрис — Бенедикт × активность", kcal: Math.round(R.hb / 10) * 10 });
+      drawOptions(opts);
+      if (!dirtyM && opts.length) $("#c_maint").value = opts[0].kcal;
+      if (!dirtyC && R.book_coef) $("#c_coef").value = R.book_coef;
+      preview();
+    } catch (err) { /* подсказка необязательна */ }
+  }, 250); };
+  $("#c_maint").addEventListener("input", () => { dirtyM = true; });
+  $("#c_coef").addEventListener("input", () => { dirtyC = true; });
+  $("#c_sw").addEventListener("input", refreshOptions);
+  $("#c_sbf").addEventListener("input", refreshOptions);
+  drawOptions(sug.maintenance_options);
+  refreshOptions();
+  drawWeeks();
+  $("#wkmodes").onclick = e => { const b = e.target.closest("button"); if (!b) return; const i = +b.dataset.i; weeks[i] = weeks[i] === "cut" ? "maint" : "cut"; drawWeeks(); };
+  $("#presets").onclick = e => { const b = e.target.closest("button"); if (!b) return; weeks = b.dataset.p.split(","); drawWeeks(); };
+  $$("input", dlg).forEach(i => i.addEventListener("input", preview));
+  const closeDlg = () => dlg.close ? dlg.close() : dlg.removeAttribute("open");
+  $("#c_cancel").onclick = closeDlg;
+  const del = $("#c_del");
+  if (del) del.onclick = async () => {
+    if (!confirm("Удалить цикл? Записи дневника (вес, калории) останутся, удалятся только параметры цикла.")) return;
+    await api("/api/cycle/delete", { id: cycle.id }); closeDlg(); await loadState();
+  };
+  $("#cform").onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/cycle", { id: cycle ? cycle.id : null, cycle: {
+        start: $("#c_start").value, weeks, rate_pct: val("#c_rate"), maintenance: val("#c_maint"), coef: val("#c_coef"),
+        protein_per_lbm: val("#c_prot"), start_weight: val("#c_sw"), start_bf: val("#c_sbf"),
+        start_mode: $("#c_manual").checked ? "manual" : "auto", note: cycle ? cycle.note : "" } });
+      closeDlg(); await loadState(r.id); show("cycle");
+    } catch (err) { $("#c_err").textContent = err.message; }
+  };
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+}
+
+/* ---------- история ---------- */
+async function renderHistory() {
+  const el = $("#view-history"), H = await api("/api/history");
+  const rows = H.cycles.slice().reverse();
+  el.innerHTML = `<div class="col">
+    <div class="card"><div style="display:flex;align-items:baseline;gap:10px"><h2>Средний вес по неделям</h2><span class="muted small" id="hsub"></span><span class="spacer"></span>
+      <span class="seg" id="hrange"><button type="button" data-r="26">полгода</button><button type="button" data-r="52" aria-pressed="true">год</button><button type="button" data-r="0">всё время</button></span></div>
+      <div class="chart" id="hchart" style="margin-top:8px"></div></div>
+    <div class="card" style="overflow-x:auto"><h2 style="margin-bottom:8px">Циклы</h2>
+      <table class="plain"><thead><tr><th>Цикл</th><th>Структура</th><th>Старт, кг</th><th>W4, кг</th><th>Итог, кг</th><th>План, кг</th><th>Тренд, кг/нед</th><th>Ккал, среднее</th><th>Цель ккал</th><th>Норма задана</th><th>Норма факт</th><th>Взвешиваний</th><th>Ачивки</th></tr></thead>
+      <tbody>${rows.map(c => `<tr data-id="${c.id}"><td>${dmy(c.start)}${c.active ? ' <span class="chip live">идёт</span>' : ""}</td><td>${(c.weeks || []).map(w => w === "cut" ? "Д" : "П").join("")}</td><td>${n(c.start_weight, 2)}</td><td>${n(c.last_avg, 2)}</td><td class="${c.change < 0 ? "down" : c.change > 0 ? "up" : ""}">${signed(c.change)}</td><td>${c.total_goal ? "−" + n(c.total_goal, 2) : "0"}</td><td>${signed(c.kg_week)}</td><td>${n(c.avg_kcal)}</td><td>${n(c.target)}</td><td>${n(c.maintenance)}</td><td>${n(c.tdee)}</td><td>${c.n_weights}/28</td><td>${c.earned}/25</td></tr>`).join("") || `<tr><td colspan="13" class="muted">Циклов пока нет</td></tr>`}</tbody></table>
+      <p class="muted small" style="margin:8px 0 0">Д — неделя дефицита, П — поддержания. «Норма факт» — средние калории цикла плюс дефицит, который объясняет фактический тренд веса. Нажмите на строку, чтобы открыть цикл.</p></div>
+  </div>`;
+  $$("tbody tr[data-id]", el).forEach(tr => tr.onclick = () => { show("cycle"); selectCycle(tr.dataset.id); });
+  let range = 52;
+  const draw = () => {
+    let data = H.weekly;
+    if (range && data.length) { const from = pd(data[data.length - 1].week); from.setDate(from.getDate() - range * 7); data = data.filter(d => pd(d.week) >= from); }
+    $("#hsub").textContent = data.length ? dmy(data[0].week) + " — " + dmy(data[data.length - 1].week) : "";
+    drawHistoryChart($("#hchart"), data);
+  };
+  $("#hrange").onclick = e => { const b = e.target.closest("button"); if (!b) return; range = +b.dataset.r; $$("#hrange button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); };
+  draw();
+}
+function drawHistoryChart(el, data) {
+  if (data.length < 2) { el.innerHTML = `<div class="muted" style="padding:30px 0;text-align:center">Недостаточно данных.</div>`; return; }
+  const W = 1400, H = 300, m = { l: 44, r: 16, t: 12, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const t0 = pd(data[0].week).getTime(), t1 = pd(data[data.length - 1].week).getTime();
+  let lo = Math.min(...data.map(d => d.weight)), hi = Math.max(...data.map(d => d.weight)); const pad = Math.max((hi - lo) * 0.1, 0.5); lo -= pad; hi += pad;
+  const x = d => m.l + (pd(d.week).getTime() - t0) / (t1 - t0 || 1) * iw, y = v => m.t + (hi - v) / (hi - lo) * ih;
+  const { ticks, step: st } = niceTicks(lo, hi, 5);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Средний вес по неделям">`;
+  ticks.forEach(t => { s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${m.l - 7}" y="${y(t) + 4}" text-anchor="end" font-size="12" fill="var(--ink-2)">${n(t, st < 1 ? 1 : 0)}</text>`; });
+  const spanDays = (t1 - t0) / 864e5, everyM = spanDays > 900 ? 6 : spanDays > 400 ? 3 : spanDays > 200 ? 2 : 1;
+  const c = new Date(t0); c.setDate(1); c.setMonth(c.getMonth() + 1);
+  for (; c.getTime() <= t1; c.setMonth(c.getMonth() + 1)) {
+    if (c.getMonth() % everyM) continue;
+    const xx = m.l + (c.getTime() - t0) / (t1 - t0) * iw;
+    s += `<text x="${xx}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--ink-2)">${MONTHS[c.getMonth()]} ${String(c.getFullYear()).slice(2)}</text>`;
+  }
+  // разрывы больше 3 недель не соединяем
+  let seg = [], segs = [];
+  data.forEach((d, i) => { if (i && pd(d.week) - pd(data[i - 1].week) > 22 * 864e5) { segs.push(seg); seg = []; } seg.push(d); }); segs.push(seg);
+  segs.forEach(g => { if (g.length > 1) s += `<polyline fill="none" stroke="var(--s-weight)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${g.map(d => `${x(d)},${y(d.weight)}`).join(" ")}"/>`; else s += `<circle cx="${x(g[0])}" cy="${y(g[0].weight)}" r="3" fill="var(--s-weight)"/>`; });
+  const last = data[data.length - 1];
+  s += `<circle cx="${x(last)}" cy="${y(last.weight)}" r="4.5" fill="var(--s-weight)" stroke="var(--surface)" stroke-width="2"/><text x="${x(last) - 8}" y="${y(last.weight) - 10}" text-anchor="end" font-size="13" font-weight="650" fill="var(--ink)" stroke="var(--surface)" stroke-width="3" paint-order="stroke">${n(last.weight, 1)}</text>`;
+  s += `<line id="hcross" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line-2)" visibility="hidden"/><circle id="hdot" r="4.5" fill="var(--s-weight)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/><rect id="hhit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  el.innerHTML = s;
+  const svg = $("svg", el), tip = $(".tip", el), cross = $("#hcross", el), dot = $("#hdot", el);
+  $("#hhit", el).addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+    let best = data[0]; data.forEach(d => { if (Math.abs(x(d) - px) < Math.abs(x(best) - px)) best = d; });
+    cross.setAttribute("x1", x(best)); cross.setAttribute("x2", x(best)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(best)); dot.setAttribute("cy", y(best.weight)); dot.setAttribute("visibility", "visible");
+    tip.hidden = false; tip.innerHTML = `<b>Неделя с ${dmy(best.week)}</b><div><span>Средний вес</span><span>${n(best.weight, 2)}</span></div><div><span>Ккал, среднее</span><span>${n(best.kcal)}</span></div>`;
+    const left = x(best) / W * r.width; tip.style.left = (left > r.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + "px"; tip.style.top = "10px";
+  });
+  $("#hhit", el).addEventListener("mouseleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+}
+
+/* ---------- калькулятор ---------- */
+async function renderCalc() {
+  const el = $("#view-calc"), p = S.state.profile, P = S.A ? S.A.params : null;
+  const lastW = S.A ? ([...S.A.weeks].reverse().find(w => w.avg_weight !== null) || {}).avg_weight || P.start_weight : null;
+  const year = +S.state.today.slice(0, 4);
+  const f = (id, label, value, hint = "") => `<div class="field"><label for="k_${id}">${label}</label><input id="k_${id}" inputmode="decimal" value="${value ?? ""}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  el.innerHTML = `<div class="two">
+    <div class="card"><h2 style="margin-bottom:10px">Стартовые расчёты (главы 6 и 8)</h2>
+      <div class="form">
+        <div class="field"><label for="k_sex">Пол</label><select id="k_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>мужской</option><option value="f" ${p.sex === "f" ? "selected" : ""}>женский</option></select></div>
+        ${f("age", "Возраст", p.birth_year ? year - p.birth_year : 35)}
+        ${f("height", "Рост, см", p.height)}
+        ${f("weight", "Вес, кг (среднее за неделю)", lastW ? String(lastW).replace(".", ",") : "")}
+        ${f("bf", "% жира", P && P.start_bf ? String(P.start_bf).replace(".", ",") : "", "нужен для формулы Мюллера и белка")}
+        <div class="field"><label for="k_activity">Активность</label><select id="k_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${String(a[0]).replace(".", ",")} — ${esc(a[1])}</option>`).join("")}</select></div>
+        ${f("rate_pct", "Темп, % в неделю", "0,7", "0,4–0,8 %, максимум 1 %")}
+        ${f("maintenance", "Норма калорий, если известна", P ? P.maintenance : "", "пусто — возьму Мюллер × активность")}
+        ${f("coef", "Ккал/день на кг в неделю", P ? P.coef : "", "пусто — по таблице книги для вашего % жира")}
+        ${f("protein_per_lbm", "Белок, г на кг LBM", "", "пусто — нижняя граница диапазона книги")}
+        ${f("carb_share", "Доля углеводов в остатке, %", Math.round((p.carb_share || 0.6) * 100), "остаток после белка делится между У и Ж")}
+        ${f("goal_bf", "Целевой % жира", "", "или целевой вес — в настройках")}
+      </div>
+      <div style="margin-top:12px"><button class="btn primary" id="k_go">Рассчитать</button></div>
+    </div>
+    <div class="card" id="k_out"><p class="muted">Заполните вес и нажмите «Рассчитать».</p></div>
+  </div>`;
+  const go = async () => {
+    const g = id => parseNum($("#k_" + id).value);
+    if (!g("weight")) { $("#k_out").innerHTML = `<p class="err">Нужен вес.</p>`; return; }
+    try {
+      const R = await api("/api/calc", { sex: $("#k_sex").value, age: g("age"), height: g("height"), weight: g("weight"), bf: g("bf"), activity: +$("#k_activity").value,
+        rate_pct: g("rate_pct"), maintenance: g("maintenance"), coef: g("coef"), protein_per_lbm: g("protein_per_lbm"), carb_share: (g("carb_share") || 60) / 100, goal_bf: g("goal_bf"), goal_weight: p.goal_weight });
+      const cat = { lean: "низкий", normal: "нормальный", overweight: "повышенный", obese: "ожирение" }[R.category];
+      const mac = m => `${n(m.kcal)} ккал = Б ${n(m.protein)} · У ${n(m.carbs)} · Ж ${n(m.fat)} г (клетчатка ${m.fiber[0]}–${m.fiber[1]} г)`;
+      $("#k_out").innerHTML = `<h2 style="margin-bottom:10px">Результат</h2><dl class="kv">
+        <dt>BMR</dt><dd>Мюллер: <b>${n(R.muller_bmr)}</b> · Харрис — Бенедикт: <b>${n(R.hb_bmr)}</b></dd>
+        <dt>Норма (BMR × активность)</dt><dd>Мюллер: <b>${n(R.muller)}</b> · Харрис — Бенедикт: <b>${n(R.hb)}</b> ккал</dd>
+        <dt>Состав тела</dt><dd>${R.lbm ? `LBM ${n(R.lbm, 1)} кг · жир ${n(R.fm, 1)} кг · уровень жира: ${cat}` : "нет % жира"}</dd>
+        <dt>Коэффициент дефицита</dt><dd><b>${n(R.coef)}</b> ккал/день на кг в неделю${R.book_coef ? ` (по книге для вас: ${n(R.book_coef)}, жир/LBM в потере ${n(R.book_fat_fraction * 100)}/${n(100 - R.book_fat_fraction * 100)})` : ""}</dd>
+        <dt>Темп</dt><dd><b>−${n(R.kg_week, 2)} кг/нед</b> ≈ ${n(R.fat_loss_week, 2)} кг жира + ${n(R.lbm_loss_week, 2)} кг LBM</dd>
+        <dt>Дефицит</dt><dd><b>${n(R.deficit)} ккал/день</b> от нормы ${n(R.maintenance)}</dd>
+        <dt>Цель в дефиците</dt><dd><b>${mac(R.macros_cut)}</b><br><span class="muted">коридор ±5 %: ${n(R.band[0])}–${n(R.band[1])}</span></dd>
+        <dt>Поддержание</dt><dd>${mac(R.macros_maint)}</dd>
+        <dt>Белок по книге</dt><dd>в дефиците ${n(R.protein_range[0], 1)}–${n(R.protein_range[1], 1)} г/кг LBM, без дефицита ${n(R.protein_range_maint[0], 1)}–${n(R.protein_range_maint[1], 1)}</dd>
+        <dt>Вариант с рефидами</dt><dd>2 дня на норме (${n(R.maintenance)}) + 5 дней по <b>${n(R.refeed_low)}</b> ккал — тот же недельный дефицит</dd>
+        ${R.goal ? `<dt>До цели</dt><dd>${n(R.goal.kg, 1)} кг общего веса → ${n(R.goal.weight, 1)} кг, это <b>${n(R.goal.weeks, 0)} недель</b> дефицита при таком темпе (без учёта недель поддержания)</dd>` : ""}
+        ${R.min_maintenance_lbm ? `<dt>Порог для дефицита</dt><dd>норма не ниже ${n(R.min_maintenance_lbm)} ккал (25 ккал на кг LBM), иначе сначала реверс-диета</dd>` : ""}
+      </dl>`;
+    } catch (err) { $("#k_out").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  $("#k_go").onclick = go;
+  if (lastW) go();
+}
+
+/* ---------- настройки ---------- */
+function renderSettings() {
+  const el = $("#view-settings"), p = S.state.profile;
+  el.innerHTML = `<div class="two">
+    <div class="card"><h2 style="margin-bottom:10px">Профиль</h2>
+      <div class="form">
+        <div class="field"><label for="p_sex">Пол</label><select id="p_sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>мужской</option><option value="f" ${p.sex === "f" ? "selected" : ""}>женский</option></select></div>
+        <div class="field"><label for="p_birth_year">Год рождения</label><input id="p_birth_year" inputmode="numeric" value="${p.birth_year ?? ""}"><div class="hint">для формул BMR и нормы белка</div></div>
+        <div class="field"><label for="p_height">Рост, см</label><input id="p_height" inputmode="decimal" value="${p.height ?? ""}"></div>
+        <div class="field"><label for="p_activity">Активность</label><select id="p_activity">${S.state.activity_factors.map(a => `<option value="${a[0]}" ${+a[0] === +p.activity ? "selected" : ""}>${String(a[0]).replace(".", ",")} — ${esc(a[1])}</option>`).join("")}</select></div>
+        <div class="field"><label for="p_goal_weight">Целевой вес, кг</label><input id="p_goal_weight" inputmode="decimal" value="${p.goal_weight ?? ""}"><div class="hint">для прогноза даты достижения</div></div>
+        <div class="field"><label for="p_carb_share">Доля углеводов в остатке, %</label><input id="p_carb_share" inputmode="decimal" value="${Math.round((p.carb_share || 0.6) * 100)}"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="p_save">Сохранить</button><span class="err" id="p_err"></span></div>
+      <h2 style="margin:18px 0 6px">Данные</h2>
+      <p class="small muted" style="margin:0 0 8px">Все записи хранятся только на этом Mac и никуда не отправляются. Раз в день перед первой записью делается копия дневника в папке <code>backups</code>.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn" href="/backup.json" download>Сохранить резервную копию</a>
+        <button class="btn" id="p_restore">Восстановить из копии…</button><input type="file" id="p_file" accept=".json,application/json" hidden>
+        <a class="btn" href="/export.csv" download>Дневник в CSV</a>
+        <button class="btn" id="p_reveal">Показать папку с данными</button>
+      </div>
+      <p class="small muted" style="margin:14px 0 0">Fat Loss Tracker ${esc(S.state.version)}. Трекер — инструмент учёта, а не медицинская рекомендация: при заболеваниях, беременности и расстройствах пищевого поведения план питания стоит обсуждать с врачом.</p>
+    </div>
+    <div class="card"><h2>Правила, по которым считает трекер</h2>
+      <ol class="rules">
+        <li>Взвешивание каждое утро в одинаковых условиях; сравниваются <b>средние за неделю</b>, а не отдельные дни (дневные колебания 1–2 % — норма).</li>
+        <li>Темп — 0,4–0,8 % массы тела в неделю, 1 % — потолок. Дефицит = кг в неделю × коэффициент (ккал/день на кг).</li>
+        <li>Важен недельный баланс калорий: день выше цели компенсируется остальными днями недели («бюджет недели»).</li>
+        <li>Одна слабая неделя — не повод менять план. <b>Две недели подряд меньше 50 % цели</b> при соблюдении калорий — плато: −5 % углеводов и жиров (затем 10 %, 15 %) и/или +5–10 % активности. Белок не снижают.</li>
+        <li>Ложное плато дают недосып, стресс, болезнь, травма и неточный учёт — их стоит отмечать в заметках.</li>
+        <li>Диет-брейк: 2–4 недели дефицита, затем 1–2 недели на норме. Норма пересчитывается по фактическим данным каждого цикла.</li>
+        <li>После диеты — сразу на текущую норму, без «читдеев». Реверс: +2–10 % углеводов и жиров в неделю, пока средний вес растёт не быстрее 0,2–0,5 %.</li>
+        <li>Новый дефицит не начинают, если норма ниже 75 % расчётной или ниже 25 ккал на кг LBM.</li>
+      </ol>
+      <p class="small muted" style="margin:10px 0 0">Методика: Layne Norton, Peter Baker — «Fat Loss Forever», главы 6, 8–11.</p>
+    </div>
+  </div>`;
+  $("#p_reveal").onclick = () => api("/api/reveal", {}).catch(err => toast(err.message));
+  $("#p_restore").onclick = () => $("#p_file").click();
+  $("#p_file").onchange = async e => {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!confirm(`Заменить все текущие данные содержимым копии от ${data.exported || "неизвестной даты"}? Текущие файлы сохранятся в папке backups.`)) return;
+      const r = await api("/api/restore", data);
+      toast(`Восстановлено: ${r.days} дн., циклов: ${r.cycles}`);
+      await loadState(); show("cycle");
+    } catch (err) { toast(err instanceof SyntaxError ? "Файл не похож на резервную копию" : err.message); }
+  };
+  $("#p_save").onclick = async () => {
+    try {
+      const g = id => $("#p_" + id).value.trim();
+      const r = await api("/api/profile", { profile: { sex: g("sex"), birth_year: g("birth_year"), height: g("height"), activity: g("activity"), goal_weight: g("goal_weight"), carb_share: (parseNum(g("carb_share")) || 60) / 100 } });
+      S.state.profile = r.profile; $("#p_err").textContent = ""; toast("Сохранено"); if (S.id) await loadCycle();
+    } catch (err) { $("#p_err").textContent = err.message; }
+  };
+}
+
+window.addEventListener("focus", async () => {
+  if (!S.state || $("#cycleDialog").open) return;
+  try { const st = await api("/api/state"); if (st.today !== S.state.today) await loadState(S.id); } catch (err) { /* сервер недоступен — оставляем как есть */ }
+});
+
+loadState().catch(err => { $("#cycleBody").innerHTML = `<div class="card err">${esc(err.message)}</div>`; });
+</script>
+</body>
+</html>

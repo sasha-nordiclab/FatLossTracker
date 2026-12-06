@@ -1,0 +1,158 @@
+"""Хранилище: дневник в CSV (открывается в Numbers), настройки и циклы в JSON."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import threading
+from datetime import date
+from pathlib import Path
+
+APP_NAME = "Fat Loss Tracker"
+# Данные каждого пользователя лежат в его домашней папке, отдельно от программы:
+# так приложение можно передавать другим, а в проекте нет личных записей.
+DATA = Path(os.environ.get("FLT_DATA_DIR") or Path.home() / "Library" / "Application Support" / APP_NAME)
+LOG_FILE = DATA / "log.csv"
+SETTINGS_FILE = DATA / "settings.json"
+BACKUPS = DATA / "backups"
+
+NUMERIC = ("weight", "bf", "kcal", "protein", "fat", "carbs", "garmin", "garmin_active", "steps")
+COLUMNS = ("date",) + NUMERIC + ("note",)
+LIMITS = {"weight": (30, 250), "bf": (3, 60), "kcal": (0, 10000), "protein": (0, 600), "fat": (0, 600),
+          "carbs": (0, 1500), "garmin": (0, 10000), "garmin_active": (0, 10000), "steps": (0, 100000)}
+
+LABELS = {"weight": "Вес", "bf": "% жира", "kcal": "Ккал", "protein": "Белки", "fat": "Жиры", "carbs": "Углеводы",
+          "garmin": "Garmin", "garmin_active": "Garmin (активные)", "steps": "Шаги"}
+
+DEFAULT_PROFILE = {"sex": "m", "birth_year": None, "height": None, "activity": 1.55,
+                   "goal_weight": None, "carb_share": 0.6}
+
+_lock = threading.RLock()
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _backup_once_a_day() -> None:
+    if not LOG_FILE.exists():
+        return
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    target = BACKUPS / f"log-{date.today().isoformat()}.csv"
+    if not target.exists():
+        shutil.copy2(LOG_FILE, target)
+        for old in sorted(BACKUPS.glob("log-*.csv"))[:-14]:
+            old.unlink()
+
+
+def load_log() -> dict:
+    with _lock:
+        if not LOG_FILE.exists():
+            return {}
+        log = {}
+        with LOG_FILE.open(encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                d = (row.get("date") or "").strip()
+                if not d:
+                    continue
+                rec = {}
+                for f in NUMERIC:
+                    v = (row.get(f) or "").strip().replace(",", ".")
+                    if v:
+                        try:
+                            rec[f] = float(v)
+                        except ValueError:
+                            pass
+                if (row.get("note") or "").strip():
+                    rec["note"] = row["note"].strip()
+                if rec:
+                    log[d] = rec
+        return log
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return ""
+    return f"{v:.2f}".rstrip("0").rstrip(".") if isinstance(v, float) else str(v)
+
+
+def save_log(log: dict) -> None:
+    with _lock:
+        _backup_once_a_day()
+        lines = [",".join(COLUMNS)]
+        for d in sorted(log):
+            rec = log[d]
+            note = (rec.get("note") or "").replace('"', "'").replace("\n", " ")
+            cells = [d] + [_fmt(rec.get(f)) for f in NUMERIC] + [f'"{note}"' if note else ""]
+            lines.append(",".join(cells))
+        _atomic_write(LOG_FILE, "\n".join(lines) + "\n")
+
+
+def set_day(log: dict, day: str, values: dict) -> None:
+    """Обновляет поля дня с проверкой диапазонов. None/'' — очистить поле."""
+    date.fromisoformat(day)
+    rec = dict(log.get(day) or {})
+    for f, v in values.items():
+        if f == "note":
+            v = str(v or "").strip()[:200]
+            if v:
+                rec["note"] = v
+            else:
+                rec.pop("note", None)
+            continue
+        if f not in NUMERIC:
+            raise ValueError(f"неизвестное поле: {f}")
+        if v is None or v == "":
+            rec.pop(f, None)
+            continue
+        x = float(str(v).replace(",", "."))
+        lo, hi = LIMITS[f]
+        if not lo <= x <= hi:
+            raise ValueError(f"{LABELS[f]}: значение {x:g} вне диапазона {lo}–{hi}")
+        rec[f] = x
+    if rec:
+        log[day] = rec
+    else:
+        log.pop(day, None)
+
+
+def load_settings() -> dict:
+    with _lock:
+        s = {"profile": dict(DEFAULT_PROFILE), "cycles": []}
+        if SETTINGS_FILE.exists():
+            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            s["profile"].update(raw.get("profile") or {})
+            s["cycles"] = raw.get("cycles") or []
+        s["cycles"].sort(key=lambda c: c["start"])
+        return s
+
+
+def save_settings(s: dict) -> None:
+    with _lock:
+        s["cycles"].sort(key=lambda c: c["start"])
+        _atomic_write(SETTINGS_FILE, json.dumps(s, ensure_ascii=False, indent=2) + "\n")
+
+
+def export_backup() -> dict:
+    """Полная резервная копия: профиль, циклы и дневник одним файлом."""
+    s = load_settings()
+    return {"app": "FatLossTracker", "format": 1, "exported": date.today().isoformat(),
+            "profile": s["profile"], "cycles": s["cycles"], "log": load_log()}
+
+
+def restore_backup(profile: dict, cycles: list, log: dict) -> None:
+    """Заменяет все данные содержимым резервной копии (старые файлы сохраняются в backups/)."""
+    with _lock:
+        BACKUPS.mkdir(parents=True, exist_ok=True)
+        stamp = date.today().isoformat()
+        for src in (LOG_FILE, SETTINGS_FILE):
+            if src.exists():
+                shutil.copy2(src, BACKUPS / f"before-restore-{stamp}-{src.name}")
+        merged = dict(DEFAULT_PROFILE)
+        merged.update({k: v for k, v in (profile or {}).items() if k in DEFAULT_PROFILE})
+        save_settings({"profile": merged, "cycles": cycles})
+        save_log(log)

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Сборка
+build/
+dist/
+*.dmg
+
+# Личные данные и локальные заметки не попадают в репозиторий
+data/
+*.local.md
+*.numbers
+
+# macOS и служебное
+.DS_Store
+*.tmp
+.claude/
